@@ -1,71 +1,52 @@
 # CliniScan AI
 
-## AI-Powered Clinical Intelligence Platform
+A multilingual AI clinical scribe for Indian outpatient consultations.
 
-CliniScan AI is a healthcare-focused AI project built to learn and demonstrate AI Engineering, Machine Learning, Data Science, NLP, and LLM integration through a real-world application.
+It takes a recorded doctor–patient conversation in English, Hindi or Hinglish and turns it into a speaker-labelled transcript and a structured clinical note. Patient identifiers are redacted before any text is sent to an LLM.
 
-The project combines speech-to-text, clinical note generation, medical report analysis, mental health assessments, patient timelines, disease risk prediction, and explainable AI into a single platform.
+> Work in progress. Portfolio project, not a medical device. All output is a draft for clinician review. Only mock and public data is used.
 
----
+## Status
 
-## Project Goals
+| Stage | Status |
+|---|---|
+| Transcription (Faster-Whisper `small`, word timestamps, Hindi/English) | Done |
+| Speaker diarization + Doctor/Patient labels | Next |
+| PHI redaction, SOAP note as validated JSON | Planned |
+| Per-patient storage (SQLite) and lab report Q&A (RAG) | Planned |
+| Evaluation (WER, DER, note faithfulness) | Planned |
+| FastAPI, Docker, public demo | Planned |
 
-* Learn AI Engineering through hands-on development
-* Apply Data Science concepts to healthcare workflows
-* Build a portfolio-quality AI application
-* Demonstrate practical Machine Learning and LLM integration skills
-* Create a deployable end-to-end project using Python
+The full plan is in [docs/MASTER_CONTEXT.md](docs/MASTER_CONTEXT.md).
 
----
+## Run locally
 
-## Planned Features
+Needs Python 3.12. A CUDA GPU is optional (it falls back to CPU).
 
-### V1
+```bash
+python -m venv venv
+venv\Scripts\activate          # Linux/macOS: source venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env         # then add your GEMINI_API_KEY and HUGGINGFACE_TOKEN
+streamlit run ui/streamlit_app.py
+```
 
-* Speech-to-Text Clinical Documentation
-* Clinical Note Generation (SOAP Notes)
-* Medical Report Intelligence
-* PHQ-9 Mental Health Assessment
-* GAD-7 Anxiety Assessment
-* Patient Timeline Dashboard
+Tests: `pytest -q`
 
-### V2
+## Project structure
 
-* Disease Risk Prediction
-* Explainable AI (SHAP + LIME)
-* PubMedBERT Integration
-* Symptom Trend Analysis
+```
+app/
+  core/        config and logging (incl. per-stage latency)
+  services/    transcription, diarization, llm, notes
+ui/            Streamlit app and its CSS
+tests/
+docs/          master context and progress log
+```
 
----
-
-## Tech Stack
-
-* Python
-* Streamlit
-* Pandas
-* NumPy
-* SQLite
-* Plotly
-* Faster-Whisper
-* Google Gemini API
-* Ollama
-* XGBoost
-* MLflow
-* SHAP
-* LIME
-
----
-
-## Project Status
-
-Currently in Phase 1: Environment Setup.
-
----
+The UI only calls `app/services`. Model and LLM code never lives in the UI.
 
 ## Author
 
-Piyush Vashishth
-
-B.Tech Bioinformatics (2027)
-
-Building AI projects to develop practical skills in AI Engineering, Machine Learning, Data Science, and Healthcare AI.
+Piyush Vashishtha · B.Tech Bioinformatics, Amity University Rajasthan (2027)
+[GitHub](https://github.com/piyushvashishtha193) · [LinkedIn](https://linkedin.com/in/piyushvashishtha)

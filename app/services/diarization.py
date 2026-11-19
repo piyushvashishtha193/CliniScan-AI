@@ -1,6 +1,6 @@
 from pyannote.audio import Pipeline
 
-from app.utils.config import HUGGINGFACE_TOKEN
+from app.core.config import HUGGINGFACE_TOKEN
 
 
 def load_diarization_pipeline():

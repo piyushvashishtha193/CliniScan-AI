@@ -2,7 +2,7 @@
 
 > Single source of truth for this project. Every work session starts here.
 > Owner: Piyush Vashishtha · Repo: github.com/piyushvashishtha193/CliniScan-AI
-> Last updated: 7 Nov 2026
+> Last updated: 19 Nov 2026
 
 ---
 
@@ -74,7 +74,7 @@ Lab report PDF
 
 | Area | Choice | Why |
 |---|---|---|
-| STT | Faster-Whisper `small`, int8 on GPU | CTranslate2 is much faster than vanilla Whisper; `small` handles Hindi far better than `base` and still fits in 4 GB VRAM |
+| STT | Faster-Whisper `small`, int8 on GPU, `language="hi"` + a Roman-Hinglish medical vocabulary prompt | CTranslate2 is much faster than vanilla Whisper. `small` fits in 4 GB VRAM. The prompt gives Roman Hinglish with correct English drug/symptom names; `medium` stayed in Devanagari at ~4x the time (see `docs/EVALUATION.md`) |
 | Diarization | `pyannote/speaker-diarization-community-1` | Open, state-of-the-art, runs locally |
 | Alignment | Word-timestamp overlap with diarization segments | Simple and explainable; errors are measurable through DER |
 | Role labelling | LLM classifies speakers from content (who asks clinical questions) | Speaking order isn't a reliable signal |
@@ -124,41 +124,46 @@ Results go in `docs/EVALUATION.md` and the README.
 ```
 cliniscan-ai/
 ├── app/
-│   ├── core/          config, logging
+│   ├── core/          config, logging (incl. per-stage latency)
 │   ├── services/      transcription, diarization, alignment, redaction, llm, notes, rag
-│   ├── db/            models, repository
-│   ├── api/           FastAPI routes
-│   └── schemas/       Pydantic models (SOAP note, consultation)
-├── ui/                Streamlit app
-├── eval/              evaluation scripts + results
+│   ├── db/            models, repository            (M4)
+│   ├── api/           FastAPI routes                (M7)
+│   └── schemas/       Pydantic models (SOAP note, consultation)   (M3)
+├── ui/                Streamlit app (`streamlit_app.py`) + `styles.css`
+├── eval/              evaluation scripts + results  (M5)
+├── data/              local datasets, git-ignored
 ├── tests/
 ├── docs/
-├── Dockerfile
+├── Dockerfile                                       (M7)
+├── pyproject.toml     project metadata + pytest config
 └── requirements.txt
 ```
+
+Folders marked with a milestone are created in that milestone, not as empty placeholders.
+`llm.py` is the only file that talks to an LLM provider (Gemini now, Ollama fallback later). `notes.py` owns the note prompts.
+Run the UI from the repo root: `streamlit run ui/streamlit_app.py`.
 
 Rule: the UI and the API both call `services/`. Neither contains model logic.
 
 ---
 
-## 8. Current status (7 Nov 2026)
+## 8. Current status (19 Nov 2026)
 
 | Area | Status |
 |---|---|
-| Streamlit UI (upload + live record) | ✅ Done |
-| Faster-Whisper on GPU (`base`) | ✅ Done; logic still inside `app.py` |
-| Config via `.env` | ✅ Done |
-| Gemini integration | 🟡 Works end to end, but outputs a free-text summary, not a SOAP JSON |
+| Streamlit UI (upload + live record) | ✅ Done; moved to `ui/`, CSS in `ui/styles.css` |
+| Transcription service (`app/services/transcription.py`) | ✅ M1: Whisper `small`, medical prompt, word timestamps, VAD, CPU fallback. Default language Hindi (sidebar) |
+| Per-stage latency logging (`app/core/logging.py`) | ✅ Whisper load, transcription, LLM call |
+| Config via `.env` (`app/core/config.py`) | ✅ Done; Whisper size/device/compute type also configurable |
+| LLM (`llm.py`) + note (`notes.py`) | 🟡 Gemini works end to end, but outputs a free-text summary, not a SOAP JSON. Client loads lazily |
 | Diarization | 🔴 Pipeline loader only |
 | Redaction, SQLite, RAG, evaluation, API, Docker, deploy | 🔴 Not started |
 
 ### Known issues
-- `requirements.txt` is saved as UTF-16 (from PowerShell `pip freeze >`), which breaks Docker/Linux. Regenerate it as UTF-8.
-- `pyannote.audio` is missing from `requirements.txt`.
-- `gemini.py` raises on import if the key is missing, which breaks tests.
-- Hindi transcription is weak on `base`. Switch to `small` and test `language="hi"` against auto-detect.
-- The live recording error hasn't been reproduced yet.
-- `ROADMAP.md` and `PROGRESS.md` are stale (June). This file replaces the roadmap.
+- Hinglish: `small` + prompt can still change meaning on short replies ("Haan paracetamol li thi" became a question). Measure WER on more clips in M5.
+- `README.md` is a short interim version. Full rewrite (results, demo) in M8.
+
+Fixed in M1: live recording works (old error not seen again); `requirements.txt` was UTF-16 (now UTF-8, top-level pins only); `pyannote.audio` and `python-dotenv` were missing; `gemini.py` raised on import without a key; transcript text was rendered as raw HTML (now escaped); every Streamlit rerun re-ran Whisper and Gemini (now cached per audio + language).
 
 ---
 

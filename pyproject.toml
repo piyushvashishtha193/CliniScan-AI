@@ -1,0 +1,9 @@
+[project]
+name = "cliniscan-ai"
+version = "0.1.0"
+description = "Multilingual AI clinical scribe for Indian outpatient consultations"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

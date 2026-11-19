@@ -1,0 +1,77 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+
+.brand-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 2.2rem;
+    color: #10241F;
+    margin-bottom: 0;
+}
+.brand-sub {
+    color: #5C6F69;
+    font-size: 0.95rem;
+    margin-top: 0.2rem;
+    margin-bottom: 1.4rem;
+}
+
+.waveform {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 28px;
+    margin: 0.4rem 0 1.6rem 0;
+}
+.waveform span {
+    display: inline-block;
+    width: 3px;
+    background: #0E7C6B;
+    border-radius: 2px;
+    animation: pulse 1.2s ease-in-out infinite;
+}
+.waveform span:nth-child(odd) { background: #E8623D; }
+@keyframes pulse {
+    0%, 100% { height: 6px; }
+    50% { height: 26px; }
+}
+
+.section-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #0E7C6B;
+    border-bottom: 1px solid #E1E8E5;
+    padding-bottom: 0.5rem;
+    margin: 1.6rem 0 1rem 0;
+}
+
+[data-testid="stFileUploader"], [data-testid="stAudioInput"] {
+    background: #FFFFFF;
+    border: 1px solid #E1E8E5;
+    border-radius: 10px;
+    padding: 0.6rem;
+}
+
+.transcript-card {
+    background: #FFFFFF;
+    border: 1px solid #E1E8E5;
+    border-left: 3px solid #0E7C6B;
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    margin-bottom: 0.6rem;
+}
+.transcript-time {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    color: #0E7C6B;
+    background: #E4F3EF;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-right: 0.6rem;
+}
+.transcript-text {
+    color: #10241F;
+    font-size: 0.95rem;
+}
