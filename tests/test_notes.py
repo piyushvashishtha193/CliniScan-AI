@@ -1,34 +1,102 @@
+import json
+
 import pytest
 
 from app.core.config import GEMINI_API_KEY
+from app.schemas.soap import SOAPNote
 from app.services import llm, notes
+from app.services.redaction import Redaction
+
+TRANSCRIPT = """Doctor: Kya problem hai?
+Patient: <PERSON_1> hoon, teen din se fever aur sar dard hai.
+Doctor: Paracetamol 650 din mein teen baar lijiye, 3 din. CBC test karwa lijiye."""
+
+VALID = {
+    "chief_complaint": "Fever and headache for 3 days",
+    "subjective": {"history_of_present_illness": "<PERSON_1> has fever and headache for 3 days.",
+                   "symptoms": ["fever", "headache"], "duration": "3 days"},
+    "objective": {},
+    "assessment": {},
+    "plan": {"medications": [{"name": "Paracetamol", "dose": "650 mg", "frequency": "TDS", "duration": "3 days"}],
+             "investigations": ["CBC"]},
+}
 
 
-transcript = """
-Doctor: Good morning. What brings you here today?
-Patient: I have had headaches for the past three weeks.
-Doctor: Do you have a fever?
-Patient: No fever.
-Doctor: I recommend staying hydrated and taking the prescribed medication.
-"""
+def test_valid_json_becomes_soap_note(monkeypatch):
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: json.dumps(VALID))
+    note = notes.generate_soap_note(TRANSCRIPT)
+    assert isinstance(note, SOAPNote)
+    assert note.plan.medications[0].name == "Paracetamol"
+    assert note.objective.vitals == []
+    assert note.disclaimer.startswith("AI-generated draft")
 
 
-def test_import_works_without_key():
-    # Importing must not need an API key (gemini.py used to raise on import).
-    assert callable(llm.generate)
+def test_invalid_reply_is_retried_with_the_error(monkeypatch):
+    prompts = []
+
+    def fake(prompt, **kwargs):
+        prompts.append(prompt)
+        return '{"chief_complaint": "Fever"}' if len(prompts) == 1 else "```json\n" + json.dumps(VALID) + "\n```"
+
+    monkeypatch.setattr(llm, "generate", fake)
+    note = notes.generate_soap_note(TRANSCRIPT)
+    assert note.chief_complaint.startswith("Fever")
+    assert "was not valid" in prompts[1]
 
 
-def test_summary_prompt_contains_transcript(monkeypatch):
-    sent = {}
-    monkeypatch.setattr(llm, "generate", lambda prompt, stage: sent.setdefault("prompt", prompt) and "ok")
+def test_gives_up_after_two_bad_replies(monkeypatch):
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: "not json")
+    with pytest.raises(ValueError):
+        notes.generate_soap_note(TRANSCRIPT)
 
-    notes.generate_clinical_summary(transcript)
 
-    assert "headaches for the past three weeks" in sent["prompt"]
-    assert "Do NOT invent" in sent["prompt"]
+def test_restore_puts_real_names_back():
+    note = SOAPNote.model_validate(VALID)
+    restored = note.restore(Redaction(text="", mapping={"<PERSON_1>": "Ramesh Sharma"}))
+    assert restored.subjective.history_of_present_illness.startswith("Ramesh Sharma")
+
+
+def test_prompt_forbids_inventing():
+    assert "Do NOT invent" in notes.PROMPT
 
 
 @pytest.mark.skipif(not GEMINI_API_KEY, reason="needs GEMINI_API_KEY in .env")
-def test_summary_live():
-    summary = notes.generate_clinical_summary(transcript)
-    assert "headache" in summary.lower()
+def test_soap_live():
+    try:
+        note = notes.generate_soap_note(TRANSCRIPT, provider="gemini")
+    except Exception as e:
+        if llm._is_temporary(e):
+            pytest.skip(f"Gemini unavailable right now: {e}")
+        raise
+    assert any("paracetamol" in m.name.lower() for m in note.plan.medications)
+
+
+def test_patient_summary_is_masked_and_restored(monkeypatch):
+    sent = {}
+
+    def fake(prompt, **kwargs):
+        sent["prompt"] = prompt
+        return "<PERSON_1> ji, Paracetamol 650 din mein teen baar lijiye."
+
+    monkeypatch.setattr(llm, "generate", fake)
+    note = SOAPNote.model_validate(VALID).model_dump()
+    note["subjective"]["history_of_present_illness"] = "Ramesh Sharma has fever for 3 days."
+    text = notes.generate_patient_summary(note, ["Ramesh Sharma"], "hinglish")
+    assert "Ramesh" not in sent["prompt"] and "Roman script" in sent["prompt"]
+    assert text.startswith("Ramesh Sharma ji")
+
+
+def test_patient_summary_masks_names_from_the_transcript(monkeypatch):
+    from app.services import pipeline
+
+    sent = {}
+    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and "<PERSON_9> ji, aaram kijiye.")
+    transcript = [{"speaker": "Patient", "text": "Mera naam Ramesh Sharma hai."}]
+    names = pipeline.names_in(transcript, "Sunita Verma")
+    assert names == ["Sunita Verma", "Ramesh Sharma"]
+
+    note = SOAPNote.model_validate(VALID).model_dump()
+    note["subjective"]["history_of_present_illness"] = "Ramesh Sharma has fever."
+    text = notes.generate_patient_summary(note, names)
+    assert "Ramesh" not in sent["p"]
+    assert text == "Sunita ji, aaram kijiye."  # unknown tag falls back to the patient's first name

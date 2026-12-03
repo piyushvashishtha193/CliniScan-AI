@@ -1,0 +1,51 @@
+from app.services.redaction import Redactor
+
+# Regex-only redactor (no Presidio/spaCy needed), which is what CI runs.
+
+
+def test_indian_identifiers_are_masked():
+    r = Redactor()
+    text = r.redact("Number 98290 12345 hai, Aadhaar 2345 6789 1234, UHID: JPR-20441, pin code 302017.")
+    assert "98290" not in text and "2345 6789" not in text and "JPR-20441" not in text and "302017" not in text
+    assert "<PHONE_1>" in text and "<AADHAAR_1>" in text and "<ID_1>" in text and "<PINCODE_1>" in text
+
+
+def test_clinical_numbers_are_kept():
+    text = "Teen din se fever, BP 140/90, sugar 180, Dolo 650 din mein 3 baar."
+    assert Redactor().redact(text) == text
+
+
+def test_name_from_hinglish_phrase_is_masked_everywhere():
+    r = Redactor()
+    lines = r.redact_many(["Ramesh ji, kya hua?", "Mera naam Ramesh Sharma hai."])
+    assert lines == ["<PERSON_1> ji, kya hua?", "Mera naam <PERSON_1> hai."]
+    assert r.mapping["<PERSON_1>"] == "Ramesh Sharma"
+
+
+def test_known_patient_name_is_masked():
+    r = Redactor(known_names=["Sunita Verma"])
+    assert r.redact("sunita ko 2 din se khansi hai") == "<PERSON_1> ko 2 din se khansi hai"
+
+
+def test_same_value_gets_same_tag_and_restores():
+    r = Redactor()
+    out = r.redact_many(["Call 9876543210", "Haan 9876543210 pe"])
+    assert out == ["Call <PHONE_1>", "Haan <PHONE_1> pe"]
+    assert r.result("").restore("Contact: <PHONE_1>") == "Contact: 9876543210"
+
+
+def test_role_words_are_not_names():
+    assert Redactor().redact("Mera naam Doctor nahi hai") == "Mera naam Doctor nahi hai"
+
+
+def test_hospital_ids_need_a_digit_and_whole_keyword():
+    r = Redactor()
+    assert r.redact("regular checkup ke liye OPD mein aaiye") == "regular checkup ke liye OPD mein aaiye"
+    assert r.redact("reg no. 55321, IPD number A-4471") == "reg no. <ID_1>, IPD number <ID_2>"
+
+
+def test_self_introduction_and_greetings():
+    r = Redactor(known_names=["Sunita Verma"])
+    out = r.redact_many(["Namaste, bataiye.", "Sunita ji ko bukhar hai, main inki beti Pooja hoon.", "Main theek hoon."])
+    assert out == ["Namaste, bataiye.", "<PERSON_1> ji ko bukhar hai, main inki beti <PERSON_2> hoon.", "Main theek hoon."]
+    assert r.mapping == {"<PERSON_1>": "Sunita Verma", "<PERSON_2>": "Pooja"}
