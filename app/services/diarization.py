@@ -1,13 +1,79 @@
-from pyannote.audio import Pipeline
+"""Who spoke when, using pyannote's community-1 pipeline."""
 
-from app.core.config import HUGGINGFACE_TOKEN
+import logging
+import warnings
+from dataclasses import dataclass
+
+from app.core.config import DIARIZATION_DEVICE, HUGGINGFACE_TOKEN, MAX_SPEAKERS
+from app.core.logging import log_latency
+
+logger = logging.getLogger(__name__)
+
+MODEL_ID = "pyannote/speaker-diarization-community-1"
+SAMPLE_RATE = 16000
 
 
-def load_diarization_pipeline():
-    """
-    Load and return the pretrained PyAnnote speaker diarization pipeline.
-    """
-    return Pipeline.from_pretrained(
-        "pyannote/speaker-diarization-community-1",
-        token=HUGGINGFACE_TOKEN,
-    )
+@dataclass
+class SpeakerTurn:
+    start: float
+    end: float
+    speaker: str  # "SPEAKER_00", "SPEAKER_01", ...
+
+
+def load_pipeline(device=DIARIZATION_DEVICE):
+    import torch
+
+    # We always pass a decoded waveform, so pyannote's file decoder (torchcodec) is never used;
+    # its "not installed correctly" warning on Windows is noise.
+    warnings.filterwarnings("ignore", message=".*torchcodec is not installed correctly.*")
+    from pyannote.audio import Pipeline
+
+    with log_latency("diarization_load"):
+        try:
+            pipeline = Pipeline.from_pretrained(MODEL_ID, token=HUGGINGFACE_TOKEN)
+        except Exception as e:
+            raise RuntimeError(_access_hint(e)) from e
+    if pipeline is None:
+        # from_pretrained returns None (instead of raising) when the model is gated
+        raise RuntimeError(
+            f"Couldn't load {MODEL_ID}. Accept its terms on huggingface.co and put "
+            "a valid HUGGINGFACE_TOKEN in .env."
+        )
+    if device == "cuda" and torch.cuda.is_available():
+        pipeline.to(torch.device("cuda"))
+    return pipeline
+
+
+def _access_hint(error):
+    text = str(error)
+    if "fine-grained" in text or "gated" in text:
+        return ("Hugging Face token can't open gated models. Edit the token and tick 'Read access to contents of "
+                f"all public gated repos you can access' (or use a classic Read token), and accept the terms of {MODEL_ID}.")
+    if "401" in text or "Invalid" in text:
+        return "Hugging Face token is invalid or expired. Make a new Read token and put it in HUGGINGFACE_TOKEN."
+    if "403" in text:
+        return f"No access to {MODEL_ID}. Accept its terms on huggingface.co with the account that owns the token."
+    return f"Couldn't load {MODEL_ID}: {text.splitlines()[0] if text else type(error).__name__}"
+
+
+def diarize(pipeline, audio_path, max_speakers=MAX_SPEAKERS):
+    """Return the speaker turns of an audio file, in time order."""
+    import torch
+    from faster_whisper import decode_audio
+
+    # Pass a waveform, not a path: paths need torchcodec + FFmpeg DLLs on Windows.
+    audio = decode_audio(audio_path, sampling_rate=SAMPLE_RATE)
+    waveform = torch.from_numpy(audio).unsqueeze(0)  # (channel, time)
+
+    with log_latency("diarization"):
+        output = pipeline({"waveform": waveform, "sample_rate": SAMPLE_RATE}, max_speakers=max_speakers)
+
+    return to_turns(output.exclusive_speaker_diarization)
+
+
+def to_turns(annotation):
+    turns = [
+        SpeakerTurn(start=segment.start, end=segment.end, speaker=speaker)
+        for segment, _, speaker in annotation.itertracks(yield_label=True)
+    ]
+    return sorted(turns, key=lambda t: t.start)

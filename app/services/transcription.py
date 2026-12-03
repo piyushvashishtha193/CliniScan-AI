@@ -1,9 +1,4 @@
-"""
-Speech-to-text with Faster-Whisper.
-
-Returns segments with word-level timestamps, because diarization (M2)
-needs to know when each word was spoken to give it a speaker label.
-"""
+"""Speech-to-text with Faster-Whisper. Word timestamps are kept for speaker alignment."""
 
 import logging
 import os
@@ -22,10 +17,8 @@ LANGUAGES = {
     "Hindi / Hinglish": "hi",
 }
 
-# Whisper treats initial_prompt as "text that came before this audio", so it
-# copies its spelling and script. Written in Roman Hinglish with English drug
-# and symptom names, it nudges Hindi audio towards "paracetamol" instead of a
-# garbled Devanagari spelling. Kept short: Whisper only reads ~224 tokens of it.
+# Whisper copies the spelling/script of its prompt, so this pushes Hindi audio
+# towards Roman Hinglish with English drug names. Whisper reads ~224 tokens max.
 MEDICAL_PROMPT = (
     "Doctor aur patient ki OPD consultation. Patient ko fever, headache, sar dard, "
     "loose motion, vomiting, cough, cold, chest pain, BP, sugar, thyroid ki problem hai. "
@@ -96,14 +89,7 @@ def load_model(model_size=WHISPER_MODEL_SIZE, device=WHISPER_DEVICE, compute_typ
 
 
 def transcribe(model, audio_path, language=None, initial_prompt=None):
-    """
-    Transcribe an audio file.
-
-    language: "en", "hi" or None for auto-detect. Note that "en" on Hindi
-    speech gives an English translation, not a transcript.
-    initial_prompt: optional context text, e.g. MEDICAL_PROMPT.
-    Which combination works best for Hinglish is measured in M5.
-    """
+    """language: "en", "hi" or None (auto). "en" on Hindi speech translates rather than transcribes."""
     with log_latency("transcription") as timing:
         raw_segments, info = model.transcribe(
             audio_path,

@@ -1,0 +1,223 @@
+"""
+Mask patient identifiers before text goes to an LLM.
+
+Presidio/spaCy for names, places and emails, plus regex for Indian IDs (mobile,
+Aadhaar, PAN, ABHA, UHID) and Hinglish phrases like "mera naam X hai". Each value
+gets a numbered tag that is swapped back locally after the LLM call.
+"""
+
+import logging
+import re
+from dataclasses import dataclass, field
+
+logger = logging.getLogger(__name__)
+
+# Presidio entity -> tag prefix. DATE_TIME is left out on purpose: masking it
+# would also wipe clinically important durations like "3 din se".
+PRESIDIO_ENTITIES = {"PERSON": "PERSON", "LOCATION": "PLACE", "EMAIL_ADDRESS": "EMAIL"}
+
+# Words spaCy's English model often mistakes for names in Hinglish text.
+NOT_NAMES = {
+    "doctor", "doctor sahab", "sahab", "sir", "madam", "ji", "haan", "nahi", "kya", "kaya",
+    "accha", "theek", "bataiye", "aap", "aapko", "patient", "attendant", "namaste", "namaskar",
+    "hello", "thank", "thanks", "dhanyavaad", "shukriya",
+    "paracetamol", "dolo", "crocin", "azithromycin", "amoxicillin", "pantoprazole",
+    "metformin", "amlodipine", "cetirizine", "ibuprofen", "ors",
+}
+
+# Hinglish/English function words. spaCy's English model often runs a name or
+# place into them ("Jaipur se aaya hoon"), so spans are cut at the first one.
+STOPWORDS = {
+    "hai", "hain", "hoon", "ho", "tha", "thi", "the", "se", "ka", "ki", "ke", "ko", "me", "mein",
+    "aur", "and", "or", "is", "am", "are", "was", "aap", "aapko", "aapka", "mera", "meri", "mere",
+    "main", "hum", "naam", "name", "ji", "sahab", "aaya", "aayi", "gaya", "gayi", "raha", "rahi",
+    "in", "at", "from", "to", "of", "my", "i",
+}
+
+CAPITALISED_NAME = r"(?-i:[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)"
+
+# (tag, regex). The "value" group, if present, is what gets masked.
+INDIAN_PATTERNS = [
+    ("AADHAAR", re.compile(r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b")),
+    ("ABHA", re.compile(r"\b\d{2}-\d{4}-\d{4}-\d{4}\b")),
+    ("PHONE", re.compile(r"(?<!\d)(?:\+91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)")),
+    ("PAN", re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")),
+    # Hospital IDs: the keyword must be a whole word and the value must contain a digit,
+    # so "regular" or "OPD mein" are left alone.
+    ("ID", re.compile(
+        r"\b(?:UHID|MRN|OPD|IPD|reg(?:istration)?)\b\.?\s*(?:no\.?|number|#)?\s*[:\-]?\s*"
+        r"(?P<value>(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,})\b",
+        re.IGNORECASE,
+    )),
+    ("PINCODE", re.compile(r"\b(?:pin(?:code)?|pin code)\s*[:\-]?\s*(?P<value>[1-9]\d{5})\b", re.IGNORECASE)),
+    ("PERSON", re.compile(
+        r"\b(?:mera|meri|mere|my|patient(?:'s)?|beti|beta|bete|wife|husband|father|mother|papa|mummy)"
+        r"\s+(?:ka\s+|ki\s+|ke\s+)?(?:naam|name)\s+(?:is\s+|hai\s+)?(?P<value>" + CAPITALISED_NAME + ")",
+        re.IGNORECASE,
+    )),
+    ("PERSON", re.compile(r"\b(?:Mr|Mrs|Ms|Shri|Smt|Kumari)\.?\s+(?P<value>" + CAPITALISED_NAME + ")")),
+    # "main Pooja hoon", "main inki beti Pooja hoon"
+    ("PERSON", re.compile(
+        r"\b(?:main|mai|mein)\s+(?:(?:inki|unki|inka|unka|iski|uski|inke|unke)\s+)?"
+        r"(?:(?:beti|beta|bete|wife|husband|patni|pati|bhai|behen|bahu|maa|mummy|papa|daughter|son)\s+)?"
+        r"(?P<value>" + CAPITALISED_NAME + r")\s+(?:hoon|hun|hu|hai)\b",
+        re.IGNORECASE,
+    )),
+]
+
+
+@dataclass
+class Redaction:
+    text: str
+    mapping: dict = field(default_factory=dict)  # tag -> original value
+
+    def restore(self, text):
+        """Put the original values back (only ever done locally)."""
+        for tag, value in sorted(self.mapping.items(), key=lambda kv: -len(kv[0])):
+            text = text.replace(tag, value)
+        return text
+
+    @property
+    def counts(self):
+        counts = {}
+        for tag in self.mapping:
+            kind = tag.strip("<>").rsplit("_", 1)[0]
+            counts[kind] = counts.get(kind, 0) + 1
+        return counts
+
+
+class Redactor:
+    """One Redactor per consultation, so tags stay consistent across utterances."""
+
+    def __init__(self, analyzer=None, known_names=()):
+        """known_names: names we already know (e.g. the selected patient's), always masked."""
+        self.analyzer = analyzer
+        self.known_names = [n.strip() for n in known_names if n and n.strip()]
+        self.mapping = {}  # tag -> value
+        self._tags = {}    # (kind, normalised value) -> tag
+
+    def _tag_for(self, kind, value):
+        key = (kind, value.lower().strip())
+        if key not in self._tags:
+            n = sum(1 for k in self._tags if k[0] == kind) + 1
+            tag = f"<{kind}_{n}>"
+            self._tags[key] = tag
+            self.mapping[tag] = value.strip()
+        return self._tags[key]
+
+    def _find_spans(self, text):
+        spans = []  # (start, end, kind)
+        for kind, pattern in INDIAN_PATTERNS:
+            for m in pattern.finditer(text):
+                start, end = m.span("value") if "value" in pattern.groupindex else m.span()
+                if kind == "PERSON" and text[start:end].lower() in NOT_NAMES:
+                    continue
+                spans.append((start, end, kind))
+
+        if self.analyzer is not None:
+            try:
+                results = self.analyzer.analyze(text=text, language="en", entities=list(PRESIDIO_ENTITIES))
+            except Exception:
+                logger.warning("Presidio failed, using regex patterns only.", exc_info=True)
+                results = []
+            for r in results:
+                if r.score < 0.6:
+                    continue
+                kind = PRESIDIO_ENTITIES[r.entity_type]
+                if kind == "EMAIL":
+                    spans.append((r.start, r.end, kind))
+                    continue
+                trimmed = _trim_name_span(text, r.start, r.end)
+                if trimmed:
+                    spans.append((*trimmed, kind))
+        return spans
+
+    def redact_many(self, texts):
+        """
+        Redact a whole consultation. Two passes: the first finds names, the
+        second also masks those names wherever else they appear ("Ramesh ji"
+        three lines before "mera naam Ramesh Sharma hai").
+        """
+        found = [self._find_spans(t) for t in texts]
+
+        names = {}  # name or part of a name -> the full name
+        for full in self.known_names:
+            for part in [full, *full.split()]:
+                if len(part) >= 3 and part.lower() not in NOT_NAMES:
+                    names.setdefault(part, full)
+        for text, spans in zip(texts, found, strict=True):
+            for start, end, kind in spans:
+                if kind == "PERSON":
+                    full = text[start:end]
+                    for part in [full, *full.split()]:
+                        if len(part) >= 3 and part.lower() not in NOT_NAMES:
+                            names.setdefault(part, full)
+
+        out = []
+        for text, spans in zip(texts, found, strict=True):
+            spans = list(spans)
+            for part in sorted(names, key=len, reverse=True):
+                for m in re.finditer(rf"\b{re.escape(part)}\b", text, re.IGNORECASE):
+                    spans.append((m.start(), m.end(), "PERSON", names[part]))
+            out.append(self._substitute(text, spans))
+        return out
+
+    def redact(self, text):
+        return self.redact_many([text])[0]
+
+    def _substitute(self, text, spans):
+        # Longest span wins; on a tie prefer the one carrying a full name ("Sunita" -> "Sunita Verma").
+        spans = sorted(spans, key=lambda s: (s[0], -(s[1] - s[0]), len(s) == 3))
+        kept = []
+        for span in spans:
+            if kept and span[0] < kept[-1][1]:
+                continue
+            kept.append(span)
+
+        pieces, last = [], 0
+        for span in kept:
+            start, end, kind = span[:3]
+            value = span[3] if len(span) > 3 else text[start:end]  # a name part shares its full name's tag
+            pieces.append(text[last:start])
+            pieces.append(self._tag_for(kind, value))
+            last = end
+        pieces.append(text[last:])
+        return "".join(pieces)
+
+    def result(self, text):
+        return Redaction(text=text, mapping=dict(self.mapping))
+
+
+def _trim_name_span(text, start, end):
+    """
+    Keep only the leading capitalised words of a spaCy PERSON/LOCATION span,
+    stopping at the first Hinglish/English function word. Returns None if
+    nothing name-like is left.
+    """
+    words = []
+    for m in re.finditer(r"\S+", text[start:end]):
+        word = m.group().strip(".,?!;:")
+        if word.lower() in STOPWORDS or word.lower() in NOT_NAMES or not word[:1].isupper():
+            break
+        words.append((start + m.start(), start + m.start() + len(word)))
+    if not words or words[-1][1] - words[0][0] < 3:
+        return None
+    return words[0][0], words[-1][1]
+
+
+def load_analyzer():
+    """Presidio + spaCy small English model. Returns None if they aren't installed."""
+    # tldextract (used by Presidio) logs a long traceback when offline.
+    logging.getLogger("tldextract").setLevel(logging.CRITICAL)
+    try:
+        from presidio_analyzer import AnalyzerEngine
+        from presidio_analyzer.nlp_engine import NlpEngineProvider
+
+        provider = NlpEngineProvider(nlp_configuration={
+            "nlp_engine_name": "spacy",
+            "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+        })
+        return AnalyzerEngine(nlp_engine=provider.create_engine(), supported_languages=["en"])
+    except Exception:
+        logger.warning("Presidio/spaCy not available; redaction uses regex patterns only.", exc_info=True)
+        return None

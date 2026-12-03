@@ -1,45 +1,173 @@
 """
-LLM provider layer. Every LLM call in the project goes through generate().
-
-Gemini for now. The local Ollama fallback (offline privacy mode) will be
-added here too, so the rest of the code never talks to a provider directly.
+Single entry point for LLM calls: Gemini (cloud) or Ollama (local).
+Every call is appended to a JSONL trace with timing and errors.
 """
 
+import json
 import logging
+import time
+from datetime import datetime, timezone
+from pathlib import Path
 
-from google import genai
-
-from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.core.config import (
+    GEMINI_API_KEY,
+    GEMINI_FALLBACK_MODELS,
+    GEMINI_MODEL,
+    LLM_PROVIDER,
+    LLM_TRACE_CONTENT,
+    LLM_TRACE_FILE,
+    OLLAMA_MODEL,
+    OLLAMA_URL,
+)
 from app.core.logging import log_latency
 
 logger = logging.getLogger(__name__)
+
+PROVIDERS = ("gemini", "ollama")
+
+# Overloaded / rate-limited calls are retried after 2 s and 4 s, then the next
+# Gemini model in GEMINI_FALLBACK_MODELS is tried.
+MAX_ATTEMPTS = 3
+FALLBACK_ATTEMPTS = 2
+RETRY_STATUS = {429, 500, 502, 503, 504}
 
 _client = None
 
 
 def _get_client():
     """
-    Create the client on first use, not on import, so the rest of the app
-    (and the tests) still work when no API key is set.
+    Create the Gemini client on first use, not on import, so the rest of the
+    app (and the tests) still work when no API key is set.
     """
     global _client
     if _client is None:
         if not GEMINI_API_KEY:
             logger.error("Gemini API key is missing.")
             raise ValueError("Gemini API key is missing. Add GEMINI_API_KEY to .env")
+        from google import genai
+
         _client = genai.Client(api_key=GEMINI_API_KEY)
     return _client
 
 
-def generate(prompt, stage="llm"):
-    """Send a prompt to the LLM and return the response text."""
+def _gemini(prompt, json_mode, schema, model):
+    # The JSON schema goes in the prompt, not response_schema: Gemini's
+    # response_schema rejects fields with default values, which the SOAP schema uses.
+    config = {"response_mime_type": "application/json"} if json_mode else None
+    response = _get_client().models.generate_content(model=model, contents=prompt, config=config)
+    return response.text
+
+
+def _ollama(prompt, json_mode, schema, model):
+    import httpx
+
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": False,
+        "options": {"temperature": 0},
+    }
+    if schema is not None:
+        body["format"] = schema.model_json_schema()  # Ollama constrains output to this schema
+    elif json_mode:
+        body["format"] = "json"
+
     try:
-        with log_latency(stage):
-            response = _get_client().models.generate_content(
-                model=GEMINI_MODEL,
-                contents=prompt,
-            )
-        return response.text
-    except Exception:
+        response = httpx.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=300)
+        response.raise_for_status()
+    except httpx.ConnectError as e:
+        raise RuntimeError(f"Ollama isn't running at {OLLAMA_URL}. Start it with `ollama serve`.") from e
+    return response.json()["message"]["content"]
+
+
+def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):
+    """
+    Send a prompt to the LLM and return the response text.
+
+    json_mode: ask for JSON only (no markdown around it).
+    schema: optional Pydantic model the reply should match (enforced by Ollama;
+            for Gemini it should also be described in the prompt).
+    provider: "gemini" or "ollama"; defaults to LLM_PROVIDER from .env.
+    """
+    provider = provider or LLM_PROVIDER
+    if provider not in PROVIDERS:
+        raise ValueError(f"Unknown LLM provider {provider!r}")
+    if provider == "gemini":
+        candidates = [(_gemini, m) for m in dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACK_MODELS])]
+    else:
+        candidates = [(_ollama, OLLAMA_MODEL)]
+
+    start = time.perf_counter()
+    text, model, error, attempts = "", None, None, 0
+    try:
+        with log_latency(f"{stage}:{provider}"):
+            text, model, attempts = _call_with_fallback(candidates, prompt, json_mode, schema)
+        return text
+    except Exception as e:
+        error = f"{type(e).__name__}: {e}"
         logger.exception("LLM call failed.")
         raise
+    finally:
+        _trace(stage, provider, model, time.perf_counter() - start, prompt, text, error, attempts)
+
+
+def _call_with_fallback(candidates, prompt, json_mode, schema):
+    attempts, last_error = 0, None
+    for i, (call, model) in enumerate(candidates):
+        tries = MAX_ATTEMPTS if i == 0 else FALLBACK_ATTEMPTS
+        for attempt in range(1, tries + 1):
+            attempts += 1
+            try:
+                return call(prompt, json_mode, schema, model), model, attempts
+            except Exception as e:
+                last_error = e
+                if i > 0 and getattr(e, "code", None) == 404:
+                    logger.warning("Fallback model %s not available, skipping.", model)
+                    break
+                if not _is_temporary(e):
+                    raise
+                logger.warning("%s busy (%s), attempt %d.", model, getattr(e, "code", type(e).__name__), attempt)
+                if attempt < tries:
+                    time.sleep(2 ** attempt)
+    raise last_error
+
+
+def _is_temporary(error):
+    """Gemini errors carry an HTTP status in .code; Ollama timeouts are httpx exceptions."""
+    if getattr(error, "code", None) in RETRY_STATUS:
+        return True
+    return type(error).__name__ in {"ReadTimeout", "ConnectTimeout", "RemoteProtocolError"}
+
+
+def _trace(stage, provider, model, seconds, prompt, response, error, attempts=1):
+    record = {
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "stage": stage,
+        "provider": provider,
+        "model": model,
+        "seconds": round(seconds, 2),
+        "prompt_chars": len(prompt),
+        "response_chars": len(response or ""),
+        "attempts": attempts,
+        "ok": error is None,
+        "error": error,
+    }
+    if LLM_TRACE_CONTENT:
+        record["prompt"] = prompt
+        record["response"] = response
+    try:
+        path = Path(LLM_TRACE_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        logger.warning("Couldn't write LLM trace.", exc_info=True)
+
+
+def read_trace(limit=50):
+    """Most recent trace records, newest first."""
+    path = Path(LLM_TRACE_FILE)
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
+    return [json.loads(line) for line in reversed(lines) if line.strip()]
