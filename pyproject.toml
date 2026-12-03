@@ -7,3 +7,14 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "B008"]  # long lines are fine; FastAPI's File()/Form() defaults trip B008
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "shared"]

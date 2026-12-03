@@ -223,4 +223,8 @@ temp_audio.wav
 *.mp3
 *.m4a
 data/
+!samples/*.wav
 *.db
+
+# Personal planning notes (not published)
+private/

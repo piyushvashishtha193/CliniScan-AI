@@ -1,0 +1,12 @@
+# Light install for CI: the tests use fake models, so no Whisper/pyannote/torch.
+python-dotenv==1.2.4
+pydantic>=2.7
+numpy>=2.0,<2.5
+httpx==0.28.1
+faiss-cpu==1.16.0
+fastapi==0.165.0
+python-multipart==0.0.34
+jiwer==4.0.0
+fpdf2==2.9.0
+pytest==9.2.0
+ruff==0.15.*

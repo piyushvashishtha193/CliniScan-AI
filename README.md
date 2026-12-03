@@ -2,22 +2,49 @@
 
 A multilingual AI clinical scribe for Indian outpatient consultations.
 
-It takes a recorded doctor–patient conversation in English, Hindi or Hinglish and turns it into a speaker-labelled transcript and a structured clinical note. Patient identifiers are redacted before any text is sent to an LLM.
+Doctors in Indian OPDs see dozens of patients a day, and most consultations switch between Hindi and English mid-sentence. CliniScan takes a recorded consultation in English, Hindi or Hinglish and produces:
 
-> Work in progress. Portfolio project, not a medical device. All output is a draft for clinician review. Only mock and public data is used.
+- a transcript labelled **Doctor / Patient**
+- a draft **SOAP note** the doctor checks, edits and approves
+- a printable **prescription** in the usual Indian OPD format
+- simple **instructions for the patient** in Hinglish or English
+- answers to questions about the patient's **lab reports**, with the source page
 
-## Status
+Patient identifiers are masked before any text reaches an LLM, and there is a fully local mode where nothing leaves the machine.
 
-| Stage | Status |
+> Portfolio project, not a medical device. All output is a draft for clinician review. Only mock and public data is used.
+
+| Review a visit | Prescription |
 |---|---|
-| Transcription (Faster-Whisper `small`, word timestamps, Hindi/English) | Done |
-| Speaker diarization + Doctor/Patient labels | Next |
-| PHI redaction, SOAP note as validated JSON | Planned |
-| Per-patient storage (SQLite) and lab report Q&A (RAG) | Planned |
-| Evaluation (WER, DER, note faithfulness) | Planned |
-| FastAPI, Docker, public demo | Planned |
+| ![Review screen: transcript next to the editable note](docs/images/review.png) | ![Prescription tab](docs/images/prescription.png) |
+| **Home** | **Patient record** |
+| ![Home dashboard](docs/images/home.png) | ![Patient record with visits and lab reports](docs/images/patient.png) |
 
-The full plan is in [docs/MASTER_CONTEXT.md](docs/MASTER_CONTEXT.md).
+<sub>Screenshots use made-up patients.</sub>
+
+## How it works
+
+```
+Audio ─► Faster-Whisper (small, GPU) ─► pyannote diarization ─► word→speaker alignment
+      ─► PHI redaction ─► LLM: who is the doctor? ─► LLM: SOAP note (Pydantic-validated)
+      ─► real names restored locally ─► doctor reviews/edits ─► SQLite + PDF
+
+Lab report PDF ─► pdfplumber ─► line chunks ─► bge-small ─► FAISS (one index per patient)
+Question ─► that patient's index only ─► LLM answer citing the report pages
+```
+
+| Step | Choice | Why |
+|---|---|---|
+| Speech-to-text | Faster-Whisper `small`, int8, word timestamps, Roman-Hinglish medical prompt | Fits a 4 GB GPU. The prompt fixed drug names that came out garbled in Devanagari |
+| Speakers | pyannote `community-1`, words assigned by time overlap | Whisper often puts a question and its answer in one segment; word level splits them |
+| Roles | LLM reads the dialogue and picks the doctor; fallback: who asks the most questions | Speaking order isn't reliable |
+| Privacy | Presidio + Indian identifier patterns (mobile, Aadhaar, PAN, ABHA, UHID) + Hinglish name phrases | Generic tools miss "mera naam Ramesh hai" and Indian IDs |
+| Note | Gemini (cloud) or Ollama `qwen2.5:3b` (local), JSON validated against a schema, one retry | A note you can store, query and check |
+| Report Q&A | Per-patient FAISS index | A question about one patient can't retrieve another patient's report |
+
+## Results
+
+Not measured yet. Evaluation on PriMock57 (WER, DER, role accuracy, note faithfulness) and on self-recorded Hinglish clips is set up in [`eval/`](eval/); results will go in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Run locally
 
@@ -27,24 +54,62 @@ Needs Python 3.12. A CUDA GPU is optional (it falls back to CPU).
 python -m venv venv
 venv\Scripts\activate          # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env         # then add your GEMINI_API_KEY and HUGGINGFACE_TOKEN
-streamlit run ui/streamlit_app.py
+copy .env.example .env         # add GEMINI_API_KEY and HUGGINGFACE_TOKEN
 ```
 
-Tests: `pytest -q`
+Speaker labels need a Hugging Face token and the model's terms accepted at
+[pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
+Local mode needs [Ollama](https://ollama.com) with `ollama pull qwen2.5:3b`.
+Your name, degree and registration number for prescriptions go in `.env` (`DOCTOR_NAME`, `DOCTOR_DEGREE`, `DOCTOR_REG_NO`, `CLINIC_NAME`).
+
+| What | Command |
+|---|---|
+| Web app | `streamlit run ui/streamlit_app.py` |
+| REST API (docs at `/docs`) | `uvicorn app.api.main:app` |
+| Tests | `pytest -q` |
+| Evaluation | `python -m eval.run_eval primock --limit 10` (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
+| Docker | `docker build -t cliniscan .` then `docker run -p 8501:8501 -p 8000:8000 --env-file .env cliniscan` |
+
+A mock lab report for trying the Q&A is in [`samples/`](samples/).
+
+### API in short
+
+| Method | Path | |
+|---|---|---|
+| `POST` / `PATCH` / `DELETE` | `/patients`, `/patients/{id}` | add, edit, delete a patient |
+| `POST` | `/consultations` | upload audio → returns a job id (processed in the background) |
+| `GET` | `/jobs/{id}` | job status and current stage |
+| `GET` | `/consultations/{id}` | transcript, redacted transcript, SOAP note |
+| `PUT` | `/consultations/{id}/note` | save the doctor's reviewed note |
+| `GET` | `/consultations/{id}/pdf`, `/consultations/{id}/prescription` | printable note, prescription |
+| `POST` | `/consultations/{id}/patient-summary` | instructions for the patient (Hinglish/English) |
+| `POST` | `/patients/{id}/reports` | upload a lab report PDF |
+| `POST` | `/patients/{id}/ask` | question → answer + cited sources |
+| `GET` | `/metrics/latency`, `/metrics/llm` | per-stage timings, LLM call trace |
 
 ## Project structure
 
 ```
 app/
-  core/        config and logging (incl. per-stage latency)
-  services/    transcription, diarization, llm, notes
-ui/            Streamlit app and its CSS
-tests/
-docs/          master context and progress log
+  core/        config, logging
+  services/    transcription, diarization, alignment, roles, redaction, llm, notes, rag, pipeline
+  db/          SQLite schema and queries
+  api/         FastAPI app and background jobs
+  schemas/     Pydantic models (SOAP note, API)
+ui/            Streamlit app: home, new consultation, review, patients
+eval/          evaluation scripts
+tests/         unit tests (fake models, run in CI)
+docs/          architecture, evaluation, deploy guide
 ```
 
-The UI only calls `app/services`. Model and LLM code never lives in the UI.
+The UI and the API both call `app/services/pipeline.py`, so they always run the same steps. Design decisions and trade-offs are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Limitations
+
+- Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
+- spaCy's English NER is weak on Hinglish; unusual names can slip past redaction. The regex layer and the patient's own name are the safety net.
+- The local 3B model writes noticeably weaker notes than Gemini.
+- Background jobs run in a single worker thread inside the API process.
 
 ## Author
 

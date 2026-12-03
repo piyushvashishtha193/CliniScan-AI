@@ -1,7 +1,51 @@
 # CliniScan AI: Evaluation
 
-Proper benchmarks (WER, DER, note faithfulness on PriMock57 and self-recorded Hinglish clips) come in M5.
-Until then this file only holds small, clearly labelled observations.
+Every number in this file comes from `eval/run_eval.py`. Raw per-consultation results are in `eval/results/`.
+
+## How to run
+
+```bash
+# PriMock57: 57 mock GP consultations (English), CC BY 4.0. Audio is in Git LFS (~1 GB).
+git lfs install
+git clone https://github.com/babylonhealth/primock57 data/primock57
+python -m eval.run_eval primock --limit 10            # WER, DER, role accuracy, note faithfulness
+python -m eval.run_eval primock --limit 10 --no-prompt --skip-notes   # STT ablation
+
+# Hinglish: put clip.wav + clip.txt (exact Roman Hinglish transcript) in data/hinglish/
+python -m eval.run_eval hinglish
+```
+
+## What each metric means
+
+| Metric | Measures | How |
+|---|---|---|
+| WER | Transcription errors per reference word | `jiwer`, after lowercasing and removing punctuation and transcriber tags |
+| CER | Same, per character | Fairer for Roman Hindi, where spellings vary (kya / kyaa) |
+| DER | Share of time with the wrong / missing / extra speaker | `pyannote.metrics`, 0.25 s collar |
+| Role accuracy | Share of speech time with the correct Doctor/Patient label | Our own metric: DER ignores names, this catches swapped roles |
+| Faithfulness | Share of note facts supported by the transcript | LLM judge splits the note into atomic facts and checks each |
+| Unsupported facts / note | Count of facts not in the transcript (possible hallucinations) | Same judge |
+| Key-point recall | Share of the real doctor's highlights covered by our note | Same judge, PriMock57 `highlights` |
+| Real-time factor | Pipeline seconds per second of audio | Below 1 = faster than real time |
+
+Notes are generated from the reference transcript, so transcription errors don't blur the note score.
+The judge is the same model family that writes the notes, which can flatter them; 5 notes should also be checked by hand.
+
+## Results
+
+<!-- primock:start -->
+### PriMock57
+
+Not run yet.
+<!-- primock:end -->
+
+<!-- hinglish:start -->
+### Self-recorded Hinglish clips
+
+Not run yet.
+<!-- hinglish:end -->
+
+---
 
 ---
 
@@ -22,4 +66,4 @@ Spoken (roughly): *"Haan bataiye, kya problem hai aapko?" / "Doctor sahab, mujhe
 - The medical prompt (Roman Hinglish with English drug/symptom names) switched the output script to Roman and fixed the drug and symptom names.
 - `medium` ignored the prompt's script and stayed in Devanagari, at about 4x the time.
 - Chosen default: `small` + medical prompt + `language="hi"`.
-- Open risk: `small` can still flip meaning on short replies. M5 measures this on more clips.
+- Open risk: `small` can still flip meaning on short replies; the Hinglish evaluation measures this on more clips.

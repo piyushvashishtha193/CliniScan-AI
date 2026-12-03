@@ -1,0 +1,11 @@
+venv/
+.venv/
+.git/
+data/
+**/__pycache__/
+.pytest_cache/
+.env
+*.wav
+*.mp3
+*.m4a
+eval/results/

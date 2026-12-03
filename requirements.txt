@@ -2,15 +2,40 @@
 streamlit==1.58.0
 python-dotenv==1.2.4
 google-genai==2.11.0
+httpx==0.28.1
 
 # Speech-to-text
 faster-whisper==1.2.1
+# faster-whisper 1.2.1 breaks on PyAV 19 (decode_audio passes an argument av 19 removed)
+av==18.0.0
 # CUDA 12 runtime libraries for GPU Whisper on Windows (ctranslate2 loads these)
 nvidia-cublas-cu12; platform_system == "Windows"
 nvidia-cudnn-cu12==9.*; platform_system == "Windows"
 
-# Speaker diarization (used from M2; pulls in torch, so the install is large)
+# Speaker diarization (pulls in torch, so the install is large)
 pyannote.audio>=4.0,<5
+# pytorch-metric-learning 3.x needs numpy>=2.5, Presidio needs numpy<2.5
+pytorch-metric-learning==2.9.0
+numpy>=2.0,<2.5
 
-# Tests
+# PHI redaction
+presidio-analyzer==2.2.366
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# Lab report Q&A
+pdfplumber==0.11.9  # 0.11.10+ needs Pillow 13, Streamlit 1.58 needs Pillow <13
+faiss-cpu==1.16.0
+sentence-transformers==6.3.0
+# Optional, for scanned PDFs (large install): pip install easyocr
+
+# Printable notes
+fpdf2==2.9.0
+
+# API
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+
+# Evaluation + tests
+jiwer==4.0.0
 pytest==9.2.0
