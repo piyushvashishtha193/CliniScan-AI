@@ -207,12 +207,14 @@ def answer_question(patient_id, question, embedder, provider=None, known_names=(
         return Answer("No reports uploaded for this patient yet.", [])
 
     redactor = redaction.Redactor(known_names=known_names)
-    redacted = redactor.redact_many([h["text"] for h in hits])
+    # The question is masked together with the excerpts so both share the same tags.
+    # File names stay out of the prompt: they often contain the patient's name.
+    masked_question, *redacted = redactor.redact_many([question, *(h["text"] for h in hits)])
     excerpts = "\n\n".join(
-        f"[{i}] ({h['filename']}, page {h['page']})\n{text}" for i, (h, text) in enumerate(zip(hits, redacted, strict=True), 1)
+        f"[{i}] (page {h['page']})\n{text}" for i, (h, text) in enumerate(zip(hits, redacted, strict=True), 1)
     )
     reply = llm.generate(
-        ANSWER_PROMPT.format(excerpts=excerpts, question=question),
+        ANSWER_PROMPT.format(excerpts=excerpts, question=masked_question),
         stage="llm_rag", json_mode=True, schema=_LLMAnswer, provider=provider,
     )
     try:

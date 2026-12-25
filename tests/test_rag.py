@@ -74,6 +74,25 @@ def test_answer_cites_sources_and_redacts(setup, monkeypatch):
     assert answer.sources and answer.sources[0]["filename"] == "a.pdf"
 
 
+def test_question_is_masked_before_llm(setup, monkeypatch):
+    db, idx, a, b, emb = setup
+    seen = {}
+
+    def fake_llm(prompt, **kwargs):
+        seen["prompt"] = prompt
+        return json.dumps({"answer": "HbA1c is 7.8% for <PERSON_1>.", "citations": [1]})
+
+    monkeypatch.setattr(llm, "generate", fake_llm)
+    answer = rag.answer_question(a, "Ramesh Sharma ka HbA1c kitna hai? Phone 9876543210", emb,
+                                 known_names=["Ramesh Sharma"], db_path=db, index_dir=idx)
+
+    assert "Ramesh" not in seen["prompt"]
+    assert "9876543210" not in seen["prompt"]
+    assert "HbA1c kitna hai?" in seen["prompt"]
+    assert "a.pdf" not in seen["prompt"]
+    assert answer.text == "HbA1c is 7.8% for Ramesh Sharma."
+
+
 def test_no_reports(tmp_path):
     answer = rag.answer_question(99, "anything", FakeEmbedder(), db_path=tmp_path / "x.db", index_dir=tmp_path)
     assert "No reports" in answer.text
