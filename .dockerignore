@@ -9,3 +9,4 @@ data/
 *.mp3
 *.m4a
 eval/results/
+!samples/*.wav

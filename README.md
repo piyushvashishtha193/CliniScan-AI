@@ -8,9 +8,10 @@ Doctors in Indian OPDs see dozens of patients a day, and most consultations swit
 - a draft **SOAP note** the doctor checks, edits and approves
 - a printable **prescription** in the usual Indian OPD format
 - simple **instructions for the patient** in Hinglish or English
-- answers to questions about the patient's **lab reports**, with the source page
+- answers to questions about the patient's **lab reports** (PDF, scan or phone photo), with the source page
 
 Patient identifiers are masked before any text reaches an LLM, and there is a fully local mode where nothing leaves the machine.
+Prescribed medicines are checked against the patient's known allergies (e.g. a penicillin allergy and Augmentin), and the doctor has to confirm before approving a note with a clash.
 
 > Portfolio project, not a medical device. All output is a draft for clinician review. Only mock and public data is used.
 
@@ -29,7 +30,7 @@ Audio ─► Faster-Whisper (small, GPU) ─► pyannote diarization ─► word
       ─► PHI redaction ─► LLM: who is the doctor? ─► LLM: SOAP note (Pydantic-validated)
       ─► real names restored locally ─► doctor reviews/edits ─► SQLite + PDF
 
-Lab report PDF ─► pdfplumber ─► line chunks ─► bge-small ─► FAISS (one index per patient)
+Lab report ─► pdfplumber, or OCR + doctor's check for scans and photos ─► line chunks ─► bge-small ─► FAISS (one index per patient)
 Question ─► that patient's index only ─► LLM answer citing the report pages
 ```
 
@@ -38,8 +39,11 @@ Question ─► that patient's index only ─► LLM answer citing the report pa
 | Speech-to-text | Faster-Whisper `small`, int8, word timestamps, Roman-Hinglish medical prompt | Fits a 4 GB GPU. The prompt fixed drug names that came out garbled in Devanagari |
 | Speakers | pyannote `community-1`, words assigned by time overlap | Whisper often puts a question and its answer in one segment; word level splits them |
 | Roles | LLM reads the dialogue and picks the doctor; fallback: who asks the most questions | Speaking order isn't reliable |
-| Privacy | Presidio + Indian identifier patterns (mobile, Aadhaar, PAN, ABHA, UHID) + Hinglish name phrases | Generic tools miss "mera naam Ramesh hai" and Indian IDs |
+| Script | Devanagari output converted to Roman Hinglish right after Whisper (rule-based, with Hindi schwa deletion) | One script for the masking rules, the note and the doctor |
+| Privacy | Presidio + Indian identifier patterns (mobile, Aadhaar, PAN, ABHA, UHID, lab IDs) + Hinglish and Devanagari name phrases | Generic tools miss "mera naam Ramesh hai", "मेरा नाम ..." and Indian IDs |
+| Safety | Allergy check of prescribed drugs by drug group and common Indian brands; instructions only from an approved note; DRAFT watermark | The places a scribe can actually hurt a patient |
 | Note | Gemini (cloud) or Ollama `qwen2.5:3b` (local), JSON validated against a schema, one retry | A note you can store, query and check |
+| Scanned reports | RapidOCR on the CPU, boxes put back into table rows by position, shown next to the picture before saving | Many Indian lab reports are scans or photos. A value has to stay next to its test, and a misread digit has to be caught |
 | Report Q&A | Per-patient FAISS index | A question about one patient can't retrieve another patient's report |
 
 ## Results
@@ -70,7 +74,10 @@ Your name, degree and registration number for prescriptions go in `.env` (`DOCTO
 | Evaluation | `python -m eval.run_eval primock --limit 10` (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
 | Docker | `docker build -t cliniscan .` then `docker run -p 8501:8501 -p 8000:8000 --env-file .env cliniscan` |
 
-A mock lab report for trying the Q&A is in [`samples/`](samples/).
+A mock lab report for trying the Q&A, and a poor scan of it for the OCR, are in [`samples/`](samples/). With `samples/demo_consultation.wav` present
+(make it with `python -m eval.demo_clip`), New consultation → Upload audio offers a **Use the demo recording** button.
+
+Set `API_KEY` in `.env` before exposing the API: every request then needs an `X-API-Key` header.
 
 ### API in short
 
@@ -83,7 +90,7 @@ A mock lab report for trying the Q&A is in [`samples/`](samples/).
 | `PUT` | `/consultations/{id}/note` | save the doctor's reviewed note |
 | `GET` | `/consultations/{id}/pdf`, `/consultations/{id}/prescription` | printable note, prescription |
 | `POST` | `/consultations/{id}/patient-summary` | instructions for the patient (Hinglish/English) |
-| `POST` | `/patients/{id}/reports` | upload a lab report PDF |
+| `POST` | `/patients/{id}/reports` | upload a lab report (PDF, JPG, PNG, WebP) |
 | `POST` | `/patients/{id}/ask` | question → answer + cited sources |
 | `GET` | `/metrics/latency`, `/metrics/llm` | per-stage timings, LLM call trace |
 
@@ -98,7 +105,7 @@ app/
   schemas/     Pydantic models (SOAP note, API)
 ui/            Streamlit app: home, new consultation, review, patients
 eval/          evaluation scripts
-tests/         unit tests (fake models, run in CI)
+tests/         unit tests and a check that every page opens (fake models, run in CI)
 docs/          architecture, evaluation, deploy guide
 ```
 
@@ -109,7 +116,10 @@ The UI and the API both call `app/services/pipeline.py`, so they always run the 
 - Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
 - spaCy's English NER is weak on Hinglish; unusual names can slip past redaction. The regex layer and the patient's own name are the safety net.
 - The local 3B model writes noticeably weaker notes than Gemini.
-- Background jobs run in a single worker thread inside the API process.
+- Background jobs run in a single worker thread inside the API process. In the Streamlit app, processing runs in the page, so leaving the page mid-way stops it.
+- The allergy check covers common drug groups and brands only; it is a safety net, not an interaction database.
+- No user accounts: one clinic, one doctor. In demo mode every visitor gets a separate copy with made-up patients, gone when they refresh.
+- OCR reads printed English reports. It does not read handwriting or Hindi script (the app says so when it sees one), and can misread a reference range on a poor scan, so scans are checked by the doctor before they are saved.
 
 ## Author
 

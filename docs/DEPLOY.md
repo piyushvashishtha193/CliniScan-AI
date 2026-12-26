@@ -24,7 +24,8 @@ This writes `samples/demo_consultation.wav` (PriMock57, CC BY 4.0: credit Babylo
 
 1. huggingface.co → New Space → SDK: **Docker** → Blank → CPU basic (free).
 2. Settings → Variables and secrets → add secrets `GEMINI_API_KEY` and `HUGGINGFACE_TOKEN`.
-   Add variables `WHISPER_MODEL_SIZE=small`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8`.
+   Add variables `WHISPER_MODEL_SIZE=small`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8`, `DEMO_MODE=true`
+   (every visitor gets a private copy with made-up patients and a banner asking not to enter real data) and a secret `API_KEY`.
 3. The Space repo needs a README header telling it which port to open. Put this at the top of the README
    **in the Space repo only** (not in GitHub):
 
@@ -52,5 +53,6 @@ The first build takes a while (torch + models). The first request is slow while 
 ## 4. Notes
 
 - Free Spaces sleep when idle and wipe `data/` on restart, so saved patients don't persist. That's fine for a demo.
+- Every visitor uses your Gemini key, so the free quota is shared. Set a budget or quota limit on the key.
 - Local (Ollama) mode won't work on the Space. The demo uses Gemini with redaction.
 - Add the live link and a 2–3 minute demo video (record with OBS: upload clip → transcript → note → report question) to the README.

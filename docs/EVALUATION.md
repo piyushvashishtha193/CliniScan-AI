@@ -13,6 +13,9 @@ python -m eval.run_eval primock --limit 10 --no-prompt --skip-notes   # STT abla
 
 # Hinglish: put clip.wav + clip.txt (exact Roman Hinglish transcript) in data/hinglish/
 python -m eval.run_eval hinglish
+
+# Lab report Q&A: 30 questions over made-up reports, two of them poor scans (nothing to download)
+python -m eval.run_eval rag
 ```
 
 ## What each metric means
@@ -26,6 +29,8 @@ python -m eval.run_eval hinglish
 | Faithfulness | Share of note facts supported by the transcript | LLM judge splits the note into atomic facts and checks each |
 | Unsupported facts / note | Count of facts not in the transcript (possible hallucinations) | Same judge |
 | Key-point recall | Share of the real doctor's highlights covered by our note | Same judge, PriMock57 `highlights` |
+| Scanned rows, value correct | OCR kept the right value next to the right test | Compared with the known table |
+| Answered correctly | Every expected value is in the answer, or it says "not found" when the report doesn't have it | By rule, no LLM judge: lab answers are exact values |
 | Real-time factor | Pipeline seconds per second of audio | Below 1 = faster than real time |
 
 Notes are generated from the reference transcript, so transcription errors don't blur the note score.
@@ -44,6 +49,12 @@ Not run yet.
 
 Not run yet.
 <!-- hinglish:end -->
+
+<!-- rag:start -->
+### Lab report Q&A
+
+Not run yet.
+<!-- rag:end -->
 
 ---
 
