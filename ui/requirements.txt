@@ -1,0 +1,25 @@
+# Light version for Streamlit Community Cloud: no Whisper, pyannote or torch.
+# Streamlit Cloud uses the requirements file next to the app's start file (ui/streamlit_app.py)
+# before the one in the main folder. For the full app install ../requirements.txt instead.
+streamlit==1.58.0
+starlette>=1.6,<1.8  # Streamlit 1.58 can't serve images or audio with 1.8+
+python-dotenv==1.2.4
+pydantic>=2.7,<3
+google-genai==2.11.0
+httpx==0.28.1
+
+# Masking names and IDs
+presidio-analyzer==2.2.366
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# Lab report Q&A: the search model runs through onnxruntime
+numpy>=2.0,<2.5
+pdfplumber==0.11.9
+faiss-cpu==1.16.0
+onnxruntime>=1.27,<2
+tokenizers>=0.21,<1
+huggingface_hub>=1.0,<2
+rapidocr==3.10.1
+
+# Printable notes
+fpdf2==2.9.0

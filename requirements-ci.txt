@@ -12,5 +12,6 @@ pdfplumber==0.11.9
 rapidocr==3.10.1  # small enough to test real OCR in CI
 onnxruntime>=1.27,<2
 streamlit==1.58.0  # tests/test_ui.py opens every page
+starlette>=1.6,<1.8  # as in requirements.txt
 pytest==9.2.0
 ruff==0.15.*

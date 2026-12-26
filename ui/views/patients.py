@@ -7,6 +7,7 @@ import streamlit as st
 
 import shared
 from app.api.models import models
+from app.core.config import DEMO_MODE, MAX_REPORT_MB
 from app.db import repository
 from app.services import rag
 
@@ -142,17 +143,32 @@ def add_report(upload):
     check_scan(upload.name, pages)
 
 
+def add_sample_report():
+    """Public demo: visitors have no lab report at hand, and shouldn't upload a real one."""
+    try:
+        with st.spinner("Reading the report"):
+            rag.ingest_report(patient["id"], shared.SAMPLE_REPORT, shared.SAMPLE_REPORT.name, models.embedder)
+    except Exception as e:
+        st.error(f"Couldn't read this report: {e}")
+        return
+    st.rerun()
+
+
 with right:
     with shared.card("reports"):
         shared.sheet_title("Lab reports", "Add a PDF, a scan or a clear photo, then ask questions about it.")
         with st.form("upload_report", clear_on_submit=True, border=False):
-            upload = st.file_uploader("Lab report", type=["pdf", "jpg", "jpeg", "png", "webp"], label_visibility="collapsed")
+            upload = st.file_uploader("Lab report", type=["pdf", "jpg", "jpeg", "png", "webp"], label_visibility="collapsed",
+                                      max_upload_size=MAX_REPORT_MB)
             submitted = st.form_submit_button("Add report", width="stretch")
         if submitted and upload is None:
             st.warning("Choose a file first.")
         elif submitted:
             add_report(upload)
         reports = repository.list_reports(patient["id"])
+        if DEMO_MODE and not reports and shared.SAMPLE_REPORT.exists():
+            if st.button("Use a sample report", icon=":material/description:", type="tertiary"):
+                add_sample_report()
         with st.container(key="regbox-reports"):
             for r in reports:
                 pages = f"{r['pages']} page{'s' if r['pages'] != 1 else ''}" + (", read from a scan" if r["scanned"] else "")

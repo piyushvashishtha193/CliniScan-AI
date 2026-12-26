@@ -3,8 +3,10 @@ Consultation pipeline shared by the UI and the API:
 transcribe -> diarize -> align -> redact -> roles -> SOAP note.
 """
 
+import json
 import logging
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from app.services import alignment, diarization, notes, redaction, roles, transcription
 
@@ -35,7 +37,12 @@ def process_audio(audio_path, whisper_model, diarization_pipeline=None, language
                   use_medical_prompt=True):
     """on_stage: optional callback called with each stage name, for progress reporting."""
     stage = on_stage or (lambda name: None)
+    result, utterances, turns, warnings = listen(audio_path, whisper_model, diarization_pipeline, language, stage, use_medical_prompt)
+    return _mask_and_label(result, utterances, turns, warnings, analyzer, provider, use_llm_roles, known_names, stage)
 
+
+def listen(audio_path, whisper_model, diarization_pipeline=None, language=None, stage=lambda name: None, use_medical_prompt=True):
+    """The heavy half: audio -> who said what, with anonymous speaker labels. Returns (transcription, utterances, turns, warnings)."""
     stage("transcription")
     result = transcription.transcribe(
         whisper_model, audio_path, language=language,
@@ -58,7 +65,11 @@ def process_audio(audio_path, whisper_model, diarization_pipeline=None, language
         utterances = alignment.align(result.segments, turns)
     else:
         utterances = [alignment.Utterance("Speaker", s.start, s.end, s.text) for s in result.segments]
+    return result, utterances, turns, warnings
 
+
+def _mask_and_label(result, utterances, turns, warnings, analyzer, provider, use_llm_roles, known_names, stage):
+    """The light half: mask identifiers, then work out who the doctor is."""
     stage("redaction")
     redactor = redaction.Redactor(analyzer, known_names=known_names)
     redacted_texts = redactor.redact_many([u.text for u in utterances])
@@ -92,10 +103,30 @@ def run_consultation(audio_path, whisper_model, diarization_pipeline=None, langu
         audio_path, whisper_model, diarization_pipeline, language=language, analyzer=analyzer, provider=provider,
         known_names=[patient_name] if patient_name else [], on_stage=stage,
     )
+    return _with_note(result, provider, stage)
+
+
+def _with_note(result, provider, stage):
     if result.utterances:
         stage("soap_note")
         generate_note(result, provider=provider)
     return result
+
+
+def load_transcript(path):
+    """A transcript saved by eval/demo_transcript.py: the output of listen() for one recording."""
+    saved = json.loads(Path(path).read_text(encoding="utf-8"))
+    heard = transcription.TranscriptionResult(segments=[], language=saved["language"], duration=saved["duration"],
+                                              language_probability=saved["language_probability"])
+    turns = [diarization.SpeakerTurn(*turn) for turn in saved["turns"]]
+    return heard, [alignment.Utterance(**u) for u in saved["utterances"]], turns, []
+
+
+def run_transcript(path, analyzer=None, provider=None, patient_name="", on_stage=None):
+    """run_consultation for a recording that was turned into text earlier: everything after that runs now."""
+    stage = on_stage or (lambda name: None)
+    result = _mask_and_label(*load_transcript(path), analyzer, provider, True, [patient_name] if patient_name else [], stage)
+    return _with_note(result, provider, stage)
 
 
 def generate_note(result, provider=None):

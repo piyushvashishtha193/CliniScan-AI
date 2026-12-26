@@ -5,7 +5,7 @@ import os
 import warnings
 from dataclasses import dataclass
 
-from app.core.config import DIARIZATION_DEVICE, HUGGINGFACE_TOKEN, MAX_SPEAKERS
+from app.core.config import DIARIZATION_DEVICE, DIARIZATION_STEP, HUGGINGFACE_TOKEN, MAX_SPEAKERS, MIN_SPEAKERS
 from app.core.logging import log_latency
 
 logger = logging.getLogger(__name__)
@@ -43,9 +43,20 @@ def load_pipeline(device=DIARIZATION_DEVICE):
             f"Couldn't load {MODEL_ID}. Accept its terms on huggingface.co and put "
             "a valid HUGGINGFACE_TOKEN in .env."
         )
+    _set_step(pipeline, DIARIZATION_STEP)
     if device == "cuda" and torch.cuda.is_available():
         pipeline.to(torch.device("cuda"))
     return pipeline
+
+
+def _set_step(pipeline, step):
+    """pyannote only takes the step in the model's own config file, so it is set on the loaded pipeline."""
+    windows = getattr(pipeline, "_segmentation", None)
+    if windows is None or not getattr(windows, "duration", None):
+        logger.warning("Couldn't set DIARIZATION_STEP on this pyannote version; using its default.")
+        return
+    pipeline.segmentation_step = step
+    windows.step = step * windows.duration
 
 
 def _access_hint(error):
@@ -60,7 +71,7 @@ def _access_hint(error):
     return f"Couldn't load {MODEL_ID}: {text.splitlines()[0] if text else type(error).__name__}"
 
 
-def diarize(pipeline, audio_path, max_speakers=MAX_SPEAKERS):
+def diarize(pipeline, audio_path, max_speakers=MAX_SPEAKERS, min_speakers=MIN_SPEAKERS):
     """Return the speaker turns of an audio file, in time order."""
     import torch
     from faster_whisper import decode_audio
@@ -70,7 +81,8 @@ def diarize(pipeline, audio_path, max_speakers=MAX_SPEAKERS):
     waveform = torch.from_numpy(audio).unsqueeze(0)  # (channel, time)
 
     with log_latency("diarization"):
-        output = pipeline({"waveform": waveform, "sample_rate": SAMPLE_RATE}, max_speakers=max_speakers)
+        output = pipeline({"waveform": waveform, "sample_rate": SAMPLE_RATE},
+                          min_speakers=min(min_speakers, max_speakers), max_speakers=max_speakers)
 
     return to_turns(output.exclusive_speaker_diarization)
 

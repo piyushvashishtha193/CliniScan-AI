@@ -1,4 +1,5 @@
 import os
+import time
 
 from dotenv import load_dotenv
 
@@ -7,9 +8,10 @@ load_dotenv()
 HUGGINGFACE_TOKEN = os.getenv("HUGGINGFACE_TOKEN")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
-# Tried in order when GEMINI_MODEL is overloaded
+# Tried in order when GEMINI_MODEL is overloaded or stuck
 GEMINI_FALLBACK_MODELS = [m.strip() for m in os.getenv(
-    "GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-2.5-flash-lite").split(",") if m.strip()]
+    "GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-flash-lite-latest").split(",") if m.strip()]
+GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "12"))  # seconds; then the next model is tried
 
 # LLM: "gemini" (cloud, gets redacted text only) or "ollama" (local, offline)
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
@@ -29,6 +31,11 @@ ROMANIZE_HINDI = os.getenv("ROMANIZE_HINDI", "true").lower() == "true"
 # Speaker diarization (pyannote). CPU by default so it doesn't compete with
 # Whisper for the 4 GB GPU; set to "cuda" to try it on the GPU.
 DIARIZATION_DEVICE = os.getenv("DIARIZATION_DEVICE", "cpu")
+# pyannote looks at 10 s windows, moving on by this share of a window. 0.1 is pyannote's own default;
+# 0.2 needs half the work, which is most of the waiting time on a CPU.
+DIARIZATION_STEP = float(os.getenv("DIARIZATION_STEP", "0.2"))
+# A visit has at least two people. Without this, two similar voices can come out as one speaker.
+MIN_SPEAKERS = int(os.getenv("MIN_SPEAKERS", "2"))
 MAX_SPEAKERS = int(os.getenv("MAX_SPEAKERS", "3"))  # doctor, patient, maybe an attendant
 
 # Storage
@@ -48,9 +55,20 @@ SHOW_SYSTEM_PAGE = os.getenv("SHOW_SYSTEM_PAGE", "false").lower() == "true"
 API_KEY = os.getenv("API_KEY", "")
 # Public demo: shows a "don't enter real patient data" banner and adds sample patients to an empty database.
 DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
+# Light version for a small free server (Streamlit Community Cloud): no recording or audio upload. The demo
+# recording was turned into text earlier; masking, roles, the note and report Q&A run live.
+LIGHT_MODE = os.getenv("LIGHT_MODE", "false").lower() == "true"
+if LIGHT_MODE:
+    # For one 34 MB model the plain download was faster than Hugging Face's Xet and took half the memory
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+if os.getenv("TZ") and hasattr(time, "tzset"):  # e.g. TZ=Asia/Kolkata on a server in another country
+    time.tzset()
 
 # Report Q&A
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")  # small, runs on CPU
+# A small server runs out of memory on a long scan
+MAX_REPORT_MB = 5 if LIGHT_MODE else 100
+MAX_REPORT_PAGES = 5 if LIGHT_MODE else None
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 LATENCY_LOG_FILE = os.getenv("LATENCY_LOG_FILE", "data/logs/latency.jsonl")  # empty = off

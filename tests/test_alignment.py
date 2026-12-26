@@ -65,3 +65,14 @@ def test_lower_case_hinglish_words_stay_with_their_speaker():
     segment = NS(start=0.0, end=2.4, text="", words=[NS(start=a, end=b, text=t) for a, b, t in words])
     out = align([segment], [SpeakerTurn(0.0, 1.5, "SPEAKER_00"), SpeakerTurn(1.5, 2.4, "SPEAKER_01")])
     assert [u.text for u in out] == ["dard hai. accha", "kab se?"]
+
+
+def test_diarization_step_is_a_share_of_the_window():
+    from types import SimpleNamespace as NS
+
+    from app.services.diarization import _set_step
+
+    pipeline = NS(segmentation_step=0.1, _segmentation=NS(duration=10.0, step=1.0))
+    _set_step(pipeline, 0.2)
+    assert pipeline._segmentation.step == 2.0
+    _set_step(NS(), 0.2)  # another pyannote version: keep its default instead of failing

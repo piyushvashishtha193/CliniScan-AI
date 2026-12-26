@@ -43,6 +43,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | Speech-to-text | Faster-Whisper `small`, int8 | Runs on a 4 GB GPU; much faster than reference Whisper | `medium` is more accurate on Hindi but ~4x slower and stayed in Devanagari |
 | Hinglish | `language="hi"` + a short Roman-Hinglish prompt with English drug/symptom names | Without it, drug names came out as garbled Devanagari | Can still change the meaning of short replies |
 | Speaker labels | Word-level overlap with pyannote's exclusive turns | Whisper often puts a question and its answer in one segment | Overlapping speech goes to one speaker |
+| Speaker settings | At least 2 speakers; pyannote's window moves 2 s at a time instead of 1 s | Two similar voices were merged into one; speaker labels were most of the waiting time on a CPU | A recording of one person is split in two |
 | Doctor vs patient | LLM reads the dialogue; fallback: most questions asked | Who speaks first isn't reliable | One extra LLM call |
 | Privacy | Masking before every cloud LLM call; tags restored locally | Patient identifiers never leave the machine | spaCy's English NER is weak on Hinglish, so regex and the selected patient's name back it up |
 | Local mode | Ollama `qwen2.5:3b` | Fully offline option | Clearly weaker notes than Gemini |
@@ -55,6 +56,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | Allergy check | Drug groups + common Indian brands, against the patient record and allergies said in the visit; a clash has to be confirmed before approval; visit allergies are added to the record on approval | Catches the classic penicillin/Augmentin and sulfa/Septran mistakes | Not a full interaction database |
 | Report Q&A | One FAISS index per patient, whole-line chunks, small exact-match boost | No cross-patient retrieval; values stay next to test names; each excerpt carries the report's date, so "latest" works | Dates are found by pattern; an unusual layout falls back to the upload date |
 | Scanned reports | RapidOCR (models ship in the package), boxes grouped into rows after correcting page tilt; the doctor compares picture and text before saving | Paragraph-style OCR output separates "Haemoglobin" from "11.2" | A few seconds per page on CPU; printed English and Hinglish only. Digital Hindi PDFs work: their text is romanized |
+| Light version online | `LIGHT_MODE`: the pipeline starts from a saved transcript of the demo recording; bge-small int8 through onnxruntime instead of torch | The free server has as little as 690 MB; Whisper, pyannote and torch need several GB | Visitors can't record; the page says the recording was processed earlier |
 | Demo mode | A separate database folder per visitor (`database.workspace`) | One visitor can't see or delete another's data | Nothing is kept after a refresh |
 | Storage | SQLite | Single clinic, zero setup | Move to Postgres for several users or machines |
 | Long audio | Background job, one worker thread, state in SQLite | An HTTP request can't wait minutes; one GPU | A restart loses the running job; Celery/RQ at scale |
@@ -63,7 +65,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 
 - Only masked text is sent to Gemini (transcript for roles and notes, report excerpts and the question for Q&A; report file names are not sent). "See exactly what was sent to the AI" in the UI shows the transcript that was sent.
 - Name parts that are also Hindi words ("Lal" → *lal*, red) are only masked when capitalised, so clinical words survive.
-- Streamlit usage statistics are switched off; the API can require an API key.
+- Streamlit usage statistics are switched off (Streamlit Community Cloud switches its own on, so the online demo is only for made-up patients); the API can require an API key.
 - Real names are put back into the note on the local machine.
 - Audio files are deleted after processing.
 - Durations and dates are not masked, because they are clinical information ("3 din se").

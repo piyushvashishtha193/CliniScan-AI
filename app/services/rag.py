@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, ValidationError
 
-from app.core.config import EMBEDDING_MODEL
+from app.core.config import EMBEDDING_MODEL, MAX_REPORT_PAGES
 from app.core.logging import log_latency
 from app.db import repository
 from app.db.database import index_file
@@ -57,6 +57,8 @@ def read_report(path):
     pages = []
     try:
         with pdfplumber.open(path) as pdf:
+            if MAX_REPORT_PAGES and len(pdf.pages) > MAX_REPORT_PAGES:
+                raise ValueError(f"it has {len(pdf.pages)} pages, and this demo reads up to {MAX_REPORT_PAGES}")
             for number, page in enumerate(pdf.pages, start=1):
                 text = page.extract_text() or ""
                 if _is_scan(page, text):
@@ -126,6 +128,50 @@ class Embedder:
                 self._model = SentenceTransformer(self.model_name, device="cpu")
         vectors = self._model.encode(list(texts), normalize_embeddings=True, show_progress_bar=False)
         return np.asarray(vectors, dtype="float32")
+
+
+class OnnxEmbedder:
+    """
+    bge-small through onnxruntime, for LIGHT_MODE: no torch, so it fits a small server.
+    The int8 file is 34 MB instead of 133 MB and found the right lines for all 25 questions of
+    eval/rag_eval.py, like the full model. The version is fixed, so the file can't change under us.
+    """
+
+    REPO, FILE = "Xenova/bge-small-en-v1.5", "onnx/model_int8.onnx"
+    REVISION = "ea104dacec62c0de699686887e3f920caeb4f3e3"
+    BATCH = 16
+
+    def __init__(self):
+        self._session = self._tokenizer = None
+
+    def _load(self):
+        import onnxruntime
+        from huggingface_hub import hf_hub_download
+        from tokenizers import Tokenizer
+
+        with log_latency("embedding_load"):
+            tokenizer = Tokenizer.from_file(hf_hub_download(self.REPO, "tokenizer.json", revision=self.REVISION))
+            tokenizer.enable_truncation(512)
+            tokenizer.enable_padding()
+            options = onnxruntime.SessionOptions()
+            options.enable_cpu_mem_arena = False  # give memory back after each call
+            options.intra_op_num_threads = 2
+            self._session = onnxruntime.InferenceSession(hf_hub_download(self.REPO, self.FILE, revision=self.REVISION),
+                                                         options, providers=["CPUExecutionProvider"])
+            self._tokenizer = tokenizer
+
+    def encode(self, texts):
+        if self._session is None:
+            self._load()
+        texts, wanted, out = list(texts), {i.name for i in self._session.get_inputs()}, []
+        for start in range(0, len(texts), self.BATCH):
+            batch = self._tokenizer.encode_batch(texts[start:start + self.BATCH])
+            inputs = {"input_ids": [e.ids for e in batch], "attention_mask": [e.attention_mask for e in batch],
+                      "token_type_ids": [e.type_ids for e in batch]}
+            hidden = self._session.run(None, {k: np.asarray(v, dtype="int64") for k, v in inputs.items() if k in wanted})[0]
+            out.append(hidden[:, 0])  # bge uses the first token as the meaning of the whole text
+        vectors = np.concatenate(out).astype("float32")
+        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
 
 def _load_index(patient_id, dim, index_dir=None):

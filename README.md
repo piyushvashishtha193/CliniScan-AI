@@ -77,6 +77,9 @@ Your name, degree and registration number for prescriptions go in `.env` (`DOCTO
 A mock lab report for trying the Q&A, and a poor scan of it for the OCR, are in [`samples/`](samples/). With `samples/demo_consultation.wav` present
 (make it with `python -m eval.demo_clip`), New consultation → Upload audio offers a **Use the demo recording** button.
 
+A light version for a small free server (Streamlit Community Cloud) runs with `LIGHT_MODE=true` and `ui/requirements.txt`: the demo visit starts
+from a transcript made earlier, and everything after that runs live in about 600 MB of memory. Steps: [docs/DEPLOY.md](docs/DEPLOY.md).
+
 Set `API_KEY` in `.env` before exposing the API: every request then needs an `X-API-Key` header.
 
 ### API in short
@@ -107,6 +110,7 @@ ui/            Streamlit app: home, new consultation, review, patients
 eval/          evaluation scripts
 tests/         unit tests and a check that every page opens (fake models, run in CI)
 docs/          architecture, evaluation, deploy guide
+samples/       demo recording and its transcript, made-up lab reports
 ```
 
 The UI and the API both call `app/services/pipeline.py`, so they always run the same steps. Design decisions and trade-offs are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

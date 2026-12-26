@@ -13,6 +13,7 @@ from app.core.config import (
     GEMINI_API_KEY,
     GEMINI_FALLBACK_MODELS,
     GEMINI_MODEL,
+    GEMINI_TIMEOUT,
     LLM_PROVIDER,
     LLM_TRACE_CONTENT,
     LLM_TRACE_FILE,
@@ -45,8 +46,10 @@ def _get_client():
             logger.error("Gemini API key is missing.")
             raise ValueError("Gemini API key is missing. Add GEMINI_API_KEY to .env")
         from google import genai
+        from google.genai import types
 
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        # Without a limit a stuck call keeps the doctor waiting. After a timeout the next model is tried.
+        _client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=int(GEMINI_TIMEOUT * 1000)))
     return _client
 
 
@@ -146,6 +149,8 @@ def _call_with_fallback(candidates, prompt, json_mode, schema):
                 if not _is_temporary(e):
                     raise
                 logger.warning("%s busy (%s), attempt %d.", model, getattr(e, "code", type(e).__name__), attempt)
+                if _is_timeout(e) and i < len(candidates) - 1:
+                    break  # it already cost the full time limit: don't wait for the same model again
                 if attempt < tries:
                     time.sleep(2 ** attempt)
     raise last_error
@@ -156,6 +161,11 @@ def _is_temporary(error):
     if getattr(error, "code", None) in RETRY_STATUS:
         return True
     return type(error).__name__ in {"ReadTimeout", "ConnectTimeout", "RemoteProtocolError"}
+
+
+def _is_timeout(error):
+    """The time limit ran out, noticed by us (httpx) or by Gemini (504)."""
+    return getattr(error, "code", None) == 504 or type(error).__name__ in {"ReadTimeout", "ConnectTimeout"}
 
 
 def _trace(stage, provider, model, seconds, prompt, response, error, attempts=1):

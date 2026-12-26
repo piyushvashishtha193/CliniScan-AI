@@ -1,5 +1,7 @@
 # Core app
 streamlit==1.58.0
+# Streamlit 1.58 can't serve images or audio with Starlette 1.8+ (error 500)
+starlette>=1.6,<1.8
 python-dotenv==1.2.4
 google-genai==2.11.0
 httpx==0.28.1

@@ -37,6 +37,31 @@ MEDICAL_TERMS = {
     "ecg", "cbc", "hba1c", "tsh", "x-ray", "xray", "ultrasound", "tablet", "syrup", "injection", "capsule",
 }
 
+# Everyday Hinglish words that spaCy tags as people when they start a sentence ("Raat mein 101",
+# "Halki khansi"). Masking them hid clinical details from the note. Words that are also names
+# (Asha, Kiran, Sham) are left out. Only spaCy's guesses are filtered: "mera naam X hai" and the
+# selected patient's name are masked whatever the word is.
+HINGLISH_WORDS = {
+    # when
+    "raat", "din", "subah", "dopahar", "dopeher", "shaam", "aaj", "kal", "parso", "parson", "abhi", "ab", "pehle", "pahle",
+    "baad", "baar", "roz", "rozana", "hafta", "hafte", "mahina", "mahine", "saal", "kabhi", "kabhi-kabhi", "jab", "tab",
+    # how much
+    "ek", "do", "teen", "char", "chaar", "paanch", "panch", "chhe", "saat", "aath", "nau", "das", "halka", "halki", "halke",
+    "thoda", "thodi", "thode", "bahut", "bohot", "zyada", "jyada", "kam", "poora", "poori", "poore", "pura", "puri", "pure",
+    # linking and asking
+    "agar", "lekin", "magar", "phir", "fir", "toh", "to", "bas", "kyunki", "isliye", "waise", "matlab", "aise", "jaise",
+    "kab", "kaise", "kaisa", "kaisi", "kitna", "kitni", "kitne", "kithna", "kaun", "kahan", "kaha", "kyun", "kyon", "kisi",
+    "kuch", "koi", "yeh", "ye", "woh", "wo", "ha", "han", "haanji", "nahin", "acha", "achha", "thik", "heek", "bilkul", "sahi",
+    # asking and telling
+    "batai", "batao", "bataye", "batayiye", "bataiyega", "baithi", "baithiye", "baitho", "dekhiye", "dekho", "suniye",
+    "boliye", "chaliye", "aaiye", "aaye", "lijiye", "lena", "leni", "karo", "kariye", "kijiye", "karwa", "karwana", "karwao",
+    # body, symptoms, treatment
+    "dard", "saans", "gala", "gale", "pet", "sar", "sir", "kamar", "ghutna", "ghutne", "haath", "pair", "aankh", "aankhen",
+    "kaan", "naak", "daant", "seena", "seene", "sharir", "badan", "khoon", "neend", "ulti", "dast", "kabz", "khujli",
+    "sujan", "jalan", "kamzori", "bukhaar", "khaansi", "zukaam", "jukaam", "dawai", "dawaii", "dawa", "goli", "khana",
+    "khaana", "khane", "khaane", "khali", "paani", "pani", "doodh", "chai",
+}
+
 # Hinglish/English function words. spaCy's English model often runs a name or
 # place into them ("Jaipur se aaya hoon"), so spans are cut at the first one.
 STOPWORDS = {
@@ -98,6 +123,11 @@ INDIAN_PATTERNS = [
     ("PERSON", re.compile(r"\b(?:Mr|Mrs|Ms|Shri|Smt|Kumari)\.?\s+(?P<value>" + CAPITALISED_NAME + ")")),
     ("PERSON", re.compile(r"\b(?:patient\s*)?name\s*[:\-]\s*(?:(?:Mr|Mrs|Ms|Shri|Smt|Kumari|Baby|Master)\.?\s+)?"
                           r"(?P<value>" + REPORT_NAME + ")", re.IGNORECASE)),
+    # Report headers without the word "name": "Patient: Ramesh Sharma Age: 45", "Pt : Mrs. Sunita"
+    ("PERSON", re.compile(r"\b(?:patient|pt)\.?\s*[:\-]\s*(?:(?:Mr|Mrs|Ms|Shri|Smt|Kumari|Baby|Master)\.?\s+)?"
+                          r"(?P<value>" + REPORT_NAME + ")", re.IGNORECASE)),
+    # "Priya ji, dawai li aapne?" ("Theek ji", "Doctor ji" are filtered out below)
+    ("PERSON_JI", re.compile(r"\b(?P<value>[A-Z][a-z]{2,})\s+[Jj]i\b")),
     # Reports in Hindi or Hinglish, any case: "rogi ka naam : sunita sharma"
     ("PERSON", re.compile(r"\b(?:patient|rogi|mariz|mareez|mareej)\s+ka\s+naam\s*[:\-]\s*(?:(?:shri|shrimati|smt|kumari)\.?\s+)?"
                           r"(?P<value>[a-z]{2,}(?: [a-z]{2,})?)", re.IGNORECASE)),
@@ -168,6 +198,10 @@ class Redactor:
                     continue
                 if kind == "PERSON" and text[start:end].lower() in NOT_NAMES:
                     continue
+                if kind == "PERSON_JI":
+                    if text[start:end].lower() in NOT_NAMES | HINGLISH_WORDS | MEDICAL_TERMS | STOPWORDS:
+                        continue
+                    kind = "PERSON"
                 spans.append((start, end, kind))
 
         if self.analyzer is not None:
@@ -201,13 +235,11 @@ class Redactor:
             for part in [full, *full.split()]:
                 if len(part) >= 3 and part.lower() not in NOT_NAMES:
                     names.setdefault(part, full)
-        for text, spans in zip(texts, found, strict=True):
-            for start, end, kind in spans:
-                if kind == "PERSON":
-                    full = text[start:end]
-                    for part in [full, *full.split()]:
-                        if len(part) >= 3 and part.lower() not in NOT_NAMES:
-                            names.setdefault(part, full)
+        people = [text[start:end] for text, spans in zip(texts, found, strict=True) for start, end, kind in spans if kind == "PERSON"]
+        for full in sorted(people, key=lambda name: -len(name.split())):  # "Ramesh ji" is the "Ramesh Sharma" who comes later
+            for part in [full, *full.split()]:
+                if len(part) >= 3 and part.lower() not in NOT_NAMES:
+                    names.setdefault(part, full)
 
         patterns = []
         for part in sorted(names, key=len, reverse=True):
@@ -260,7 +292,8 @@ def _trim_name_span(text, start, end):
     for m in re.finditer(r"\S+", text[start:end]):
         word = m.group().strip(".,?!;:")
         lower = word.lower()
-        if lower in STOPWORDS or lower in NOT_NAMES or lower in MEDICAL_TERMS or not word[:1].isupper():
+        if (lower in STOPWORDS or lower in NOT_NAMES or lower in MEDICAL_TERMS or lower in HINGLISH_WORDS
+                or not word[:1].isupper()):
             break
         words.append((start + m.start(), start + m.start() + len(word)))
     if not words or words[-1][1] - words[0][0] < 3:

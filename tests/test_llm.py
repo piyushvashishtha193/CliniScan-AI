@@ -121,3 +121,34 @@ def test_empty_gemini_reply_is_explained(monkeypatch):
     monkeypatch.setattr(llm, "_get_client", lambda: client)
     with pytest.raises(RuntimeError, match="empty reply"):
         llm._gemini("hi", json_mode=False, schema=None, model="m")
+
+
+def test_stuck_call_goes_straight_to_the_next_model(monkeypatch):
+    import httpx
+
+    class DeadlineExceeded(Exception):
+        code = 504
+
+    for error in (httpx.ReadTimeout("The read operation timed out"), DeadlineExceeded()):
+        tried = []
+
+        def main_model_stuck(prompt, json_mode, schema, model, error=error, tried=tried):
+            tried.append(model)
+            if model == llm.GEMINI_MODEL:
+                raise error
+            return "ok"
+
+        monkeypatch.setattr(llm, "_gemini", main_model_stuck)
+        monkeypatch.setattr(llm.time, "sleep", lambda s: pytest.fail("no waiting after a timeout"))
+        assert llm.generate("hello", provider="gemini") == "ok"
+        assert tried == [llm.GEMINI_MODEL, llm.GEMINI_FALLBACK_MODELS[0]]
+
+
+def test_gemini_client_has_a_time_limit(monkeypatch):
+    genai = pytest.importorskip("google.genai")
+    made = {}
+    monkeypatch.setattr(genai, "Client", lambda **kw: made.update(kw))
+    monkeypatch.setattr(llm, "GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm, "_client", None)
+    llm._get_client()
+    assert made["http_options"].timeout == int(llm.GEMINI_TIMEOUT * 1000)

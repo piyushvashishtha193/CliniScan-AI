@@ -1,0 +1,295 @@
+{
+ "audio": "samples/demo_consultation.wav",
+ "source": "PriMock57 by Babylon Health, CC BY 4.0, https://github.com/babylonhealth/primock57",
+ "made_on": "2026-12-26",
+ "models": [
+  "faster-whisper small",
+  "pyannote/speaker-diarization-community-1"
+ ],
+ "language": "en",
+ "language_probability": 1,
+ "duration": 75.0,
+ "utterances": [
+  {
+   "speaker": "SPEAKER_00",
+   "start": 2.58,
+   "end": 11.78,
+   "text": "Hello. Hello, hi. Hi. Shall we stop? Yeah, okay. Hello. How can I help you this morning?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 12.36,
+   "end": 25.24,
+   "text": "Hi. I've just had some diarrhea for the last three days and it's been affecting me. I need to stay close to the toilet and yeah, it's been affecting my day -to -day activities."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 25.74,
+   "end": 33.9,
+   "text": "Yeah, sorry to hear that. And when you say diarrhea, what do you mean by diarrhea? Do you mean you're going to the often or are your stools more loose?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 34.72,
+   "end": 43.42,
+   "text": "Yeah, so it's like loose and watery stool going to the toilet quite often and like some pain in my lower stomach."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 44.02,
+   "end": 47.56,
+   "text": "Okay. And how many times a day are you going, let's say, over the last couple of days?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 48.1,
+   "end": 51.74,
+   "text": "Probably like six, seven times a day. Six, seven times a day."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 51.82,
+   "end": 55.96,
+   "text": "And you mentioned it's mainly watery. Have you noticed any other things like blood in your stools?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 56.58,
+   "end": 59.24,
+   "text": "No, no blood. Yeah, just watery and loose stool."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 59.24,
+   "end": 62.22,
+   "text": "Okay. And you mentioned you've had some pain in your tummy as well."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 62.78,
+   "end": 63.04,
+   "text": "Yep."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 63.38,
+   "end": 64.3,
+   "text": "Whereabouts is the pain?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 64.84,
+   "end": 70.8,
+   "text": "In my lower abdomen. So like, yeah, just to one side."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 71.32,
+   "end": 71.78,
+   "text": "One side."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 71.88,
+   "end": 74.28,
+   "text": "And what side is on the left side?"
+  }
+ ],
+ "turns": [
+  [
+   2.9672187500000002,
+   3.30471875,
+   "SPEAKER_00"
+  ],
+  [
+   3.99659375,
+   5.2790937499999995,
+   "SPEAKER_00"
+  ],
+  [
+   5.970968750000001,
+   6.51096875,
+   "SPEAKER_00"
+  ],
+  [
+   6.88221875,
+   7.371593750000001,
+   "SPEAKER_00"
+  ],
+  [
+   7.72596875,
+   8.29971875,
+   "SPEAKER_00"
+  ],
+  [
+   8.89034375,
+   9.68346875,
+   "SPEAKER_00"
+  ],
+  [
+   10.40909375,
+   11.978468750000001,
+   "SPEAKER_00"
+  ],
+  [
+   12.636593750000003,
+   17.64846875,
+   "SPEAKER_01"
+  ],
+  [
+   18.08721875,
+   22.10346875,
+   "SPEAKER_01"
+  ],
+  [
+   22.20471875,
+   22.96409375,
+   "SPEAKER_01"
+  ],
+  [
+   23.132843750000003,
+   25.512218750000002,
+   "SPEAKER_01"
+  ],
+  [
+   25.934093750000002,
+   26.28846875,
+   "SPEAKER_00"
+  ],
+  [
+   26.47409375,
+   34.10159375,
+   "SPEAKER_00"
+  ],
+  [
+   34.62471875,
+   39.197843750000004,
+   "SPEAKER_01"
+  ],
+  [
+   39.518468750000004,
+   42.16784375,
+   "SPEAKER_01"
+  ],
+  [
+   42.471593750000004,
+   43.68659375,
+   "SPEAKER_01"
+  ],
+  [
+   43.922843750000006,
+   44.31096875,
+   "SPEAKER_00"
+  ],
+  [
+   44.665343750000005,
+   47.75346875,
+   "SPEAKER_00"
+  ],
+  [
+   48.31034375,
+   48.377843750000004,
+   "SPEAKER_00"
+  ],
+  [
+   48.377843750000004,
+   50.369093750000005,
+   "SPEAKER_01"
+  ],
+  [
+   50.672843750000006,
+   50.689718750000004,
+   "SPEAKER_01"
+  ],
+  [
+   50.689718750000004,
+   50.70659375,
+   "SPEAKER_00"
+  ],
+  [
+   50.70659375,
+   51.516593750000006,
+   "SPEAKER_01"
+  ],
+  [
+   51.80346875,
+   56.14034375000001,
+   "SPEAKER_00"
+  ],
+  [
+   56.56221875000001,
+   59.36346875,
+   "SPEAKER_01"
+  ],
+  [
+   59.58284375,
+   60.02159375,
+   "SPEAKER_00"
+  ],
+  [
+   60.24096875,
+   62.35034375,
+   "SPEAKER_00"
+  ],
+  [
+   62.805968750000005,
+   63.26159375,
+   "SPEAKER_01"
+  ],
+  [
+   63.26159375,
+   64.45971875000001,
+   "SPEAKER_00"
+  ],
+  [
+   64.67909375,
+   64.98284375,
+   "SPEAKER_00"
+  ],
+  [
+   64.98284375,
+   68.10471875,
+   "SPEAKER_01"
+  ],
+  [
+   68.62784375000001,
+   69.30284375000001,
+   "SPEAKER_01"
+  ],
+  [
+   69.62346875,
+   70.85534375,
+   "SPEAKER_01"
+  ],
+  [
+   71.32784375,
+   71.90159375,
+   "SPEAKER_00"
+  ],
+  [
+   71.90159375,
+   72.71159375,
+   "SPEAKER_01"
+  ],
+  [
+   73.23471875,
+   74.39909375,
+   "SPEAKER_01"
+  ],
+  [
+   74.53409375000001,
+   74.73659375000001,
+   "SPEAKER_01"
+  ],
+  [
+   74.73659375000001,
+   74.98971875000001,
+   "SPEAKER_00"
+  ],
+  [
+   74.98971875000001,
+   75.02346875,
+   "SPEAKER_01"
+  ]
+ ]
+}

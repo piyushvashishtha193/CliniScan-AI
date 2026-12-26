@@ -4,7 +4,7 @@ from datetime import date, datetime
 import streamlit as st
 
 import shared
-from app.core.config import DOCTOR_NAME
+from app.core.config import DOCTOR_NAME, LIGHT_MODE
 from app.db import repository
 
 now = datetime.now()
@@ -30,12 +30,14 @@ col2.button("New consultation", type="primary", icon=":material/mic:", width="st
 # ---------- First run: say what to do ----------
 if not repository.has_consultations():
     demo = " A demo recording is included if you just want to look around." if shared.DEMO_CLIP.exists() else ""
+    record = ("<b>Open the demo visit</b><span>A recording that is already turned into text." if LIGHT_MODE else
+              f"<b>Record the visit</b><span>Talk as usual, or upload a file.{demo}")
     with shared.card("guide"):
         shared.sheet_title("Your first consultation")
         shared.write_html(
             '<div class="guide">'
             '<div><div class="n">1</div><b>Add a patient</b><span>Name, age and any allergies you know of.</span></div>'
-            '<div><div class="n">2</div><b>Record the visit</b><span>Talk as usual, or upload a file.' + demo + '</span></div>'
+            f'<div><div class="n">2</div>{record}</span></div>'
             '<div><div class="n">3</div><b>Check and approve</b><span>Correct the draft note, approve it, then print the '
             'prescription.</span></div></div>')
         if st.button("Add a patient", icon=":material/person_add:"):

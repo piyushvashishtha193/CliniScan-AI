@@ -81,3 +81,38 @@ def test_lab_report_header():
     r = Redactor()
     out = r.redact_many(["Patient Name : MRS. SUNITA SHARMA  Age: 45", "Sample ID: 23/4567 Lab No. LB-2231"])
     assert out == ["Patient Name : MRS. <PERSON_1>  Age: 45", "Sample ID: <ID_1> Lab No. <ID_2>"]
+
+
+class FakeAnalyzer:
+    """Tags the given words as people, like spaCy does with capitalised Hinglish words."""
+
+    def __init__(self, *words):
+        self.words = words
+
+    def analyze(self, text, language, entities):
+        from types import SimpleNamespace as NS
+
+        return [NS(entity_type="PERSON", score=0.85, start=text.index(w), end=text.index(w) + len(w))
+                for w in self.words if w in text]
+
+
+def test_everyday_hinglish_words_are_not_names():
+    r = Redactor(FakeAnalyzer("Raat", "Halki", "Agar", "Ramesh"))
+    lines = ["Raat mein 101 tak jaata hai. Halki khansi hai.", "Agar fever nahi utra to CBC.", "Ramesh, kab se?"]
+    assert r.redact_many(lines) == [*lines[:2], "<PERSON_1>, kab se?"]
+
+
+def test_an_introduced_name_is_masked_even_if_it_is_a_word():
+    assert Redactor().redact("Mera naam Subah hai") == "Mera naam <PERSON_1> hai"
+    assert Redactor(known_names=["Subah Khan"]).redact("Subah ko fever hai") == "<PERSON_1> ko fever hai"
+
+
+def test_report_header_without_the_word_name():
+    r = Redactor(known_names=["Sunita Verma"])  # the report belongs to someone else, or the name is spelled differently
+    assert r.redact("Patient: Ramesh Sharma Age: 45/M UHID: JPR-20441") == "Patient: <PERSON_1> Age: 45/M UHID: <ID_1>"
+    assert Redactor().redact("Pt : Mrs. SUNITA DEVI Sex: F") == "Pt : Mrs. <PERSON_1> Sex: F"
+
+
+def test_name_before_ji():
+    lines = ["Priya ji, dawai li aapne?", "Theek ji, haan ji.", "Doctor ji, Priya ko bukhar hai."]
+    assert Redactor().redact_many(lines) == ["<PERSON_1> ji, dawai li aapne?", lines[1], "Doctor ji, <PERSON_1> ko bukhar hai."]

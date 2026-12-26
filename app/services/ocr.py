@@ -8,11 +8,13 @@ report is which value belongs to which test, so the boxes are put back into tabl
 import logging
 import math
 import re
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
 
+from app.core.config import LIGHT_MODE
 from app.core.logging import log_latency
 
 logger = logging.getLogger(__name__)
@@ -21,6 +23,10 @@ MAX_SIDE = 2600          # phone photos are larger than OCR needs
 CHECK_BELOW = 0.90       # rows with a less certain box than this are shown to the doctor as "check"
 # The English model turns Hindi letters into Chinese ones: a sure sign that a page isn't in English.
 UNREADABLE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+# Finding the text on a full-size page needs about 600 MB for a moment. On a small server that step looks
+# at a smaller copy; the letters are still read at full size. All 26 rows of the eval scans stay correct.
+LIGHT_FIND_SIDE = 960
+_one_page_at_a_time = threading.Lock()  # two visitors reading scans at once would need twice the memory
 SIDEWAYS_SCORE = 0.75    # reading worse than this may mean the photo is turned
 
 
@@ -48,12 +54,13 @@ def tidy(text):
 def _engine():
     from rapidocr import RapidOCR
 
-    return RapidOCR(params={"Global.log_level": "error"})
+    small = {"Det.limit_type": "max", "Det.limit_side_len": LIGHT_FIND_SIDE} if LIGHT_MODE else {}
+    return RapidOCR(params={"Global.log_level": "error", **small})
 
 
 def read_page(image):
     """image: a PIL image. Returns (rows of text from top to bottom, the image the right way up)."""
-    with log_latency("ocr_page"):
+    with _one_page_at_a_time, log_latency("ocr_page"):
         image = _prepare(image)
         boxes = _read(image)
         if _looks_turned(boxes):

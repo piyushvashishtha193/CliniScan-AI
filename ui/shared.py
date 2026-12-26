@@ -23,7 +23,10 @@ PAGES = {}  # filled by streamlit_app.py so pages can link to each other
 
 LANGUAGES = {"Hinglish": "hi", "English": "en", "Auto": None}
 PRIVACY = {"Cloud, masked": "gemini", "Local only": "ollama"}
-DEMO_CLIP = Path(__file__).resolve().parent.parent / "samples" / "demo_consultation.wav"
+SAMPLES = Path(__file__).resolve().parent.parent / "samples"
+DEMO_CLIP = SAMPLES / "demo_consultation.wav"
+DEMO_TRANSCRIPT = SAMPLES / "demo_transcript.json"  # what the light version starts from
+SAMPLE_REPORT = SAMPLES / "sample_lab_report.pdf"
 MED_COLUMNS = ["name", "dose", "frequency", "duration", "instructions"]
 
 
@@ -59,7 +62,7 @@ def _init_once():
 
 @st.cache_data(show_spinner=False)
 def _stylesheet(css_path, font_path, changed):
-    """The CSS with the font inside it: no font CDN, and Streamlit's static file route fails with Starlette 1.10."""
+    """The CSS with the font inside it: no font CDN, and Streamlit's static file route fails with Starlette 1.8+ (pinned below that)."""
     font = base64.b64encode(font_path.read_bytes()).decode()
     return (f"<style>@font-face {{ font-family: Anek; font-weight: 100 800; font-display: swap; "
             f"src: url(data:font/woff2;base64,{font}) format('woff2'); }}\n{css_path.read_text(encoding='utf-8')}</style>")
@@ -250,7 +253,7 @@ def sheet_title(title, sub=""):
 
 
 def picture(image, alt):
-    """Show a PIL image inside the page itself: Streamlit 1.58 fails to serve images with Starlette 1.10."""
+    """Show a PIL image inside the page itself: Streamlit 1.58 fails to serve images with Starlette 1.8+ (pinned below that)."""
     image = image.copy()
     image.thumbnail((1400, 2000))
     data = io.BytesIO()

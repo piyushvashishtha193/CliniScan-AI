@@ -1,58 +1,105 @@
 # Deploying the demo
 
-Target: a public Hugging Face Space running the Docker image on the free CPU tier.
-Whisper and pyannote are slow on CPU, so the demo is meant for short clips (about a minute).
+The public demo is a **light version** on Streamlit Community Cloud (free). The full app, with Whisper and
+pyannote, runs locally or in Docker.
 
-## 1. Check the image locally first
+| | Full app | Light version (`LIGHT_MODE=true`) |
+|---|---|---|
+| Recording and audio upload | yes | hidden |
+| Speech to text, separating the voices | live | done earlier on a laptop, saved in `samples/demo_transcript.json` (the page says so) |
+| Masking names and IDs, Doctor/Patient, note, allergy check, prescription, patient instructions | live | live |
+| Lab report Q&A, with OCR for scans | live | live, up to 5 MB and 5 pages per report |
+| Search model | bge-small with torch | bge-small int8 with onnxruntime |
+| Requirements | `requirements.txt` | `ui/requirements.txt` |
+
+## Why two requirements files
+
+Streamlit Cloud installs the first dependency file it finds: first in the folder of the app's start file
+(`ui/`), then in the main folder ([docs](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies)).
+So `ui/requirements.txt` is used there, and `requirements.txt` stays for the full app.
+
+## Memory
+
+Streamlit gives an app between 690 MB and 2.7 GB. Measured on Windows with the light version, one visitor
+(Linux can differ a little):
+
+| After | Memory |
+|---|---|
+| Start | 165 MB |
+| Name masking loaded | 272 MB |
+| Search model loaded, PDF report added | 359 MB |
+| Reading a scan | 422 MB, with a short peak of 587 MB |
+
+Two things keep it low: the int8 search model (about 100 MB less than the full one, same lines found for all 25 eval
+questions) and finding text on a smaller copy of a scan (the peak was 1,081 MB before, all 26 eval rows still correct).
+
+These are real memory (RSS). Task Manager can show about 1 GB more as "commit": `faiss` reserves it but doesn't use it.
+
+## Put it online
+
+1. Push the code to GitHub. `.env`, `data/` and `private/` are git-ignored: check with `git ls-files .env data private`,
+   which must print nothing.
+2. Open [share.streamlit.io](https://share.streamlit.io), sign in with GitHub and choose **Create app**, then
+   **Yup, I have an app**.
+3. Repository `piyushvashishtha193/CliniScan-AI`, branch `main`, main file path `ui/streamlit_app.py`. Pick an app URL.
+4. **Advanced settings**: Python 3.12, and paste this under **Secrets** with your own key:
+
+   ```toml
+   GEMINI_API_KEY = "your-key"
+   LIGHT_MODE = "true"
+   DEMO_MODE = "true"
+   TZ = "Asia/Kolkata"
+   DOCTOR_NAME = "Dr. A. Sharma"
+   DOCTOR_DEGREE = "MBBS, MD (Medicine)"
+   DOCTOR_REG_NO = "DEMO-12345"
+   CLINIC_NAME = "CliniScan Demo Clinic"
+   ```
+
+   Streamlit also passes these to the app as environment variables, which is where the app reads its settings.
+   Don't use a real doctor's name or registration number.
+5. **Save**, then **Deploy**. The first start takes a few minutes.
+
+Every push to `main` updates the live app.
+
+## Good to know
+
+- The app **sleeps after 12 hours without visitors**. Open it before showing it to someone and press
+  "Yes, get this app back up!" if asked.
+- The server is in the United States, and Streamlit Cloud switches its own usage statistics on. Masking runs on that
+  server, before Gemini. So it is only for made-up patients, and the page says so.
+- Every visitor gets a private copy with made-up patients, gone after a refresh.
+- All visitors share your Gemini key and its free quota. Use a separate key for the demo, without billing, so nobody can
+  cost you money. You can delete it any time in Google AI Studio.
+- If the page says it has gone over its resource limits: **Manage app** (bottom right) → **Reboot app**.
+
+## Make the demo transcript again
+
+After changing a speech model or its settings:
+
+```bash
+python -m eval.demo_clip --data data/primock57 --id day1_consultation01 --seconds 75   # only if the clip is missing
+python -m eval.demo_transcript
+```
+
+## Try the light version on your own computer
+
+```bash
+python -m venv venv-light
+venv-light\Scripts\activate              # Linux/macOS: source venv-light/bin/activate
+pip install -r ui/requirements.txt
+set LIGHT_MODE=true
+set DEMO_MODE=true
+streamlit run ui/streamlit_app.py
+```
+
+In PowerShell write `$env:LIGHT_MODE="true"` instead of `set LIGHT_MODE=true`.
+
+## Full app in Docker
 
 ```bash
 docker build -t cliniscan .
 docker run --rm -p 8501:8501 -p 8000:8000 --env-file .env cliniscan
 ```
 
-Open http://localhost:8501, run the demo clip, ask a question about `samples/sample_lab_report.pdf`.
-
-## 2. Make a demo clip
-
-```bash
-python -m eval.demo_clip --data data/primock57 --id day1_consultation01 --seconds 75
-```
-
-This writes `samples/demo_consultation.wav` (PriMock57, CC BY 4.0: credit Babylon Health in the README).
-
-## 3. Create the Space
-
-1. huggingface.co → New Space → SDK: **Docker** → Blank → CPU basic (free).
-2. Settings → Variables and secrets → add secrets `GEMINI_API_KEY` and `HUGGINGFACE_TOKEN`.
-   Add variables `WHISPER_MODEL_SIZE=small`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8`, `DEMO_MODE=true`
-   (every visitor gets a private copy with made-up patients and a banner asking not to enter real data) and a secret `API_KEY`.
-3. The Space repo needs a README header telling it which port to open. Put this at the top of the README
-   **in the Space repo only** (not in GitHub):
-
-```yaml
----
-title: CliniScan AI
-emoji: 🩺
-colorFrom: green
-colorTo: red
-sdk: docker
-app_port: 8501
-pinned: false
----
-```
-
-4. Push the code to the Space:
-
-```bash
-git remote add space https://huggingface.co/spaces/<your-username>/cliniscan-ai
-git push space main
-```
-
-The first build takes a while (torch + models). The first request is slow while models download.
-
-## 4. Notes
-
-- Free Spaces sleep when idle and wipe `data/` on restart, so saved patients don't persist. That's fine for a demo.
-- Every visitor uses your Gemini key, so the free quota is shared. Set a budget or quota limit on the key.
-- Local (Ollama) mode won't work on the Space. The demo uses Gemini with redaction.
-- Add the live link and a 2–3 minute demo video (record with OBS: upload clip → transcript → note → report question) to the README.
+This needs a server with several GB of memory. Set an `API_KEY` before exposing the API. The Docker image has not been
+built and tested yet.

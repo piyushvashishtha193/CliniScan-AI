@@ -3,6 +3,7 @@
 import logging
 import threading
 
+from app.core.config import LIGHT_MODE
 from app.services import diarization, rag, redaction, transcription
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,8 @@ class Models:
     @property
     def ready(self):
         """True once everything a consultation needs is loaded."""
+        if LIGHT_MODE:
+            return self._analyzer_loaded
         return self._whisper is not None and self._diarizer_loaded and self._analyzer_loaded
 
     def warm_up(self):
@@ -30,7 +33,9 @@ class Models:
 
     def _load_all(self):
         try:
-            self.analyzer, self.whisper, self.diarizer  # noqa: B018 (reading them loads them)
+            self.analyzer  # noqa: B018 (reading it loads it)
+            if not LIGHT_MODE:  # the light version has no speech models
+                self.whisper, self.diarizer  # noqa: B018
         except Exception:
             logger.exception("Loading the models failed; it will be tried again with the next recording.")
         finally:
@@ -68,7 +73,7 @@ class Models:
     def embedder(self):
         with self._lock:
             if self._embedder is None:
-                self._embedder = rag.Embedder()
+                self._embedder = rag.OnnxEmbedder() if LIGHT_MODE else rag.Embedder()
             return self._embedder
 
 
