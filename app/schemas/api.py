@@ -44,6 +44,7 @@ class Consultation(BaseModel):
     masked: dict = {}
     note_seconds: float | None = None
     patient_summary: str | None = None
+    allergy_warnings: list[str] = []
 
 
 class Job(BaseModel):
@@ -65,6 +66,9 @@ class JobCreated(BaseModel):
 class ReportAdded(BaseModel):
     report_id: int
     chunks: int
+    scanned_pages: int = 0     # read by OCR: compare the values with the original
+    check: list[str] = []      # rows OCR was unsure about
+    not_english: bool = False  # a scan has Hindi or another script OCR can't read: text is missing
 
 
 class Question(BaseModel):

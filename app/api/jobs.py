@@ -33,12 +33,12 @@ def run_job(job_id, audio_path, patient, language, provider, models, db_path=Non
     try:
         stage("loading models")
         start = time.perf_counter()
-        result = pipeline.process_audio(
+        result = pipeline.run_consultation(
             audio_path, models.whisper, models.diarizer, language=language, analyzer=models.analyzer,
-            provider=provider, known_names=[patient["name"]], on_stage=stage,
+            provider=provider, patient_name=patient["name"], on_stage=stage,
         )
-        stage("soap_note")
-        pipeline.generate_note(result, provider=provider)
+        if not result.utterances:
+            raise ValueError("No speech detected in this recording")
         stage("saving")
         consultation_id = repository.save_consultation(
             patient["id"], result, language=language, llm_provider=provider,

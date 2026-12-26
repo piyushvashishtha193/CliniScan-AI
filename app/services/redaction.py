@@ -25,6 +25,18 @@ NOT_NAMES = {
     "metformin", "amlodipine", "cetirizine", "ibuprofen", "ors",
 }
 
+# Symptoms, conditions and body words that spaCy tags as people or places when they
+# start a sentence ("Diarrhea for three days", "Chest pain since morning").
+MEDICAL_TERMS = {
+    "diarrhea", "diarrhoea", "loose", "motions", "fever", "bukhar", "cough", "khansi", "cold", "headache", "migraine",
+    "vomiting", "nausea", "pain", "chest", "stomach", "abdomen", "back", "throat", "sore", "rash", "itching",
+    "allergy", "asthma", "diabetes", "sugar", "thyroid", "hypertension", "pressure", "acidity", "gastritis",
+    "constipation", "dizziness", "chakkar", "weakness", "fatigue", "infection", "typhoid", "dengue", "malaria",
+    "jaundice", "anemia", "anaemia", "covid", "flu", "sinusitis", "arthritis", "eczema", "psoriasis", "ulcer",
+    "piles", "uti", "burning", "swelling", "injury", "fracture", "sprain", "blood", "urine", "stool", "bp",
+    "ecg", "cbc", "hba1c", "tsh", "x-ray", "xray", "ultrasound", "tablet", "syrup", "injection", "capsule",
+}
+
 # Hinglish/English function words. spaCy's English model often runs a name or
 # place into them ("Jaipur se aaya hoon"), so spans are cut at the first one.
 STOPWORDS = {
@@ -35,6 +47,22 @@ STOPWORDS = {
 }
 
 CAPITALISED_NAME = r"(?-i:[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)"
+# Report headers often write names in capitals ("Name : SUNITA SHARMA").
+REPORT_NAME = (r"(?-i:[A-Z][A-Za-z]+(?: (?!(?:Age|Sex|Gender|DOB|Ref|UHID|Date|Mobile|Phone)\b)"
+               r"[A-Z][A-Za-z]+){0,2})")
+HINDI_WORD = r"[\u0900-\u097F]+"
+
+# Name parts that are also everyday Hindi words ("aankh lal hai" = the eye is red).
+# They are only masked when written with a capital letter.
+COMMON_WORD_NAMES = {
+    "lal", "kala", "asha", "shanti", "jyoti", "kiran", "anand", "prem", "sukh", "suraj", "chand",
+    "deepak", "pooja", "puja", "sundar", "raja", "rani", "dev", "mohan", "ram", "khushi", "sona",
+}
+
+# Letters of Latin or Devanagari script: word boundaries that also work for Hindi,
+# where vowel signs are not \w characters.
+LETTER = r"[\w\u0900-\u097F]"
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 # (tag, regex). The "value" group, if present, is what gets masked.
 INDIAN_PATTERNS = [
@@ -49,13 +77,35 @@ INDIAN_PATTERNS = [
         r"(?P<value>(?=[A-Z0-9-]*\d)[A-Z0-9-]{4,})\b",
         re.IGNORECASE,
     )),
+    # Lab report headers: "Sample ID: 23/4567", "Lab No. LB-2231"
+    ("ID", re.compile(
+        r"\b(?:patient\s*id|sample\s*(?:id|no)|lab\s*(?:id|no)|bill\s*no|barcode|accession\s*no|visit\s*(?:id|no))\b"
+        r"\.?\s*[:\-]?\s*(?P<value>(?=[A-Z0-9/-]*\d)[A-Z0-9/-]{3,})",
+        re.IGNORECASE,
+    )),
     ("PINCODE", re.compile(r"\b(?:pin(?:code)?|pin code)\s*[:\-]?\s*(?P<value>[1-9]\d{5})\b", re.IGNORECASE)),
     ("PERSON", re.compile(
         r"\b(?:mera|meri|mere|my|patient(?:'s)?|beti|beta|bete|wife|husband|father|mother|papa|mummy)"
         r"\s+(?:ka\s+|ki\s+|ke\s+)?(?:naam|name)\s+(?:is\s+|hai\s+)?(?P<value>" + CAPITALISED_NAME + ")",
         re.IGNORECASE,
     )),
+    # Same, written in lower case ("mera naam sunita sharma hai"): only with the
+    # strong "naam ... hai" frame; the value is trimmed at function words.
+    ("PERSON_LOWER", re.compile(
+        r"\b(?:mera|meri|mere|patient\s+ka|inka|unka|beti\s+ka|bete\s+ka)\s+naam\s+"
+        r"(?P<value>[a-z]{3,}(?:\s+[a-z]{3,})?)\s+(?:hai|h)\b",
+    )),
     ("PERSON", re.compile(r"\b(?:Mr|Mrs|Ms|Shri|Smt|Kumari)\.?\s+(?P<value>" + CAPITALISED_NAME + ")")),
+    ("PERSON", re.compile(r"\b(?:patient\s*)?name\s*[:\-]\s*(?:(?:Mr|Mrs|Ms|Shri|Smt|Kumari|Baby|Master)\.?\s+)?"
+                          r"(?P<value>" + REPORT_NAME + ")", re.IGNORECASE)),
+    # Reports in Hindi or Hinglish, any case: "rogi ka naam : sunita sharma"
+    ("PERSON", re.compile(r"\b(?:patient|rogi|mariz|mareez|mareej)\s+ka\s+naam\s*[:\-]\s*(?:(?:shri|shrimati|smt|kumari)\.?\s+)?"
+                          r"(?P<value>[a-z]{2,}(?: [a-z]{2,})?)", re.IGNORECASE)),
+    # Devanagari: "मेरा नाम सुनीता शर्मा है", "मैं पूजा हूँ", "श्रीमती सुनीता"
+    ("PERSON", re.compile(r"(?:मेरा|मेरी|मेरे)\s+नाम\s+(?P<value>" + HINDI_WORD + r"(?:\s+" + HINDI_WORD + r")?)\s+(?:है|हैं)")),
+    ("PERSON", re.compile(r"मैं\s+(?:(?:इनकी|उनकी|इनका|उनका)\s+)?(?:(?:बेटी|बेटा|पत्नी|पति|भाई|बहन|बहू|माँ)\s+)?"
+                          r"(?P<value>" + HINDI_WORD + r")\s+(?:हूँ|हूं|हू)")),
+    ("PERSON", re.compile(r"(?:श्री|श्रीमती|कुमारी|सुश्री)\s+(?P<value>" + HINDI_WORD + r"(?:\s+" + HINDI_WORD + r")?)")),
     # "main Pooja hoon", "main inki beti Pooja hoon"
     ("PERSON", re.compile(
         r"\b(?:main|mai|mein)\s+(?:(?:inki|unki|inka|unka|iski|uski|inke|unke)\s+)?"
@@ -107,9 +157,15 @@ class Redactor:
 
     def _find_spans(self, text):
         spans = []  # (start, end, kind)
+        digits = text.translate(DEVANAGARI_DIGITS)  # same length, so spans line up with `text`
         for kind, pattern in INDIAN_PATTERNS:
-            for m in pattern.finditer(text):
+            for m in pattern.finditer(digits):
                 start, end = m.span("value") if "value" in pattern.groupindex else m.span()
+                if kind == "PERSON_LOWER":
+                    trimmed = _trim_lower_name(text, start, end)
+                    if trimmed:
+                        spans.append((*trimmed, "PERSON"))
+                    continue
                 if kind == "PERSON" and text[start:end].lower() in NOT_NAMES:
                     continue
                 spans.append((start, end, kind))
@@ -153,12 +209,18 @@ class Redactor:
                         if len(part) >= 3 and part.lower() not in NOT_NAMES:
                             names.setdefault(part, full)
 
+        patterns = []
+        for part in sorted(names, key=len, reverse=True):
+            # A single name part that is also a Hindi word only counts when capitalised.
+            flags = 0 if part != names[part] and part.lower() in COMMON_WORD_NAMES else re.IGNORECASE
+            patterns.append((re.compile(rf"(?<!{LETTER}){re.escape(part)}(?!{LETTER})", flags), names[part]))
+
         out = []
         for text, spans in zip(texts, found, strict=True):
             spans = list(spans)
-            for part in sorted(names, key=len, reverse=True):
-                for m in re.finditer(rf"\b{re.escape(part)}\b", text, re.IGNORECASE):
-                    spans.append((m.start(), m.end(), "PERSON", names[part]))
+            for pattern, full in patterns:
+                for m in pattern.finditer(text):
+                    spans.append((m.start(), m.end(), "PERSON", full))
             out.append(self._substitute(text, spans))
         return out
 
@@ -197,12 +259,23 @@ def _trim_name_span(text, start, end):
     words = []
     for m in re.finditer(r"\S+", text[start:end]):
         word = m.group().strip(".,?!;:")
-        if word.lower() in STOPWORDS or word.lower() in NOT_NAMES or not word[:1].isupper():
+        lower = word.lower()
+        if lower in STOPWORDS or lower in NOT_NAMES or lower in MEDICAL_TERMS or not word[:1].isupper():
             break
         words.append((start + m.start(), start + m.start() + len(word)))
     if not words or words[-1][1] - words[0][0] < 3:
         return None
     return words[0][0], words[-1][1]
+
+
+def _trim_lower_name(text, start, end):
+    """For lower-case names after "naam": keep the words before the first function word."""
+    words = []
+    for m in re.finditer(r"\S+", text[start:end]):
+        if m.group().lower() in STOPWORDS or m.group().lower() in NOT_NAMES:
+            break
+        words.append((start + m.start(), start + m.end()))
+    return (words[0][0], words[-1][1]) if words else None
 
 
 def load_analyzer():

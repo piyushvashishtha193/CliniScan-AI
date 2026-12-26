@@ -1,4 +1,4 @@
-"""Models shared by API requests, loaded once on first use."""
+"""The heavy models, loaded once per process on first use. Shared by the API and the Streamlit app."""
 
 import logging
 import threading
@@ -12,7 +12,29 @@ class Models:
     def __init__(self):
         self._lock = threading.Lock()
         self._whisper = self._diarizer = self._analyzer = self._embedder = None
-        self._diarizer_loaded = False
+        self._diarizer_loaded = self._analyzer_loaded = False
+        self.diarizer_error = None
+        self._warming = False
+
+    @property
+    def ready(self):
+        """True once everything a consultation needs is loaded."""
+        return self._whisper is not None and self._diarizer_loaded and self._analyzer_loaded
+
+    def warm_up(self):
+        """Load the consultation models in the background, so the page is usable meanwhile."""
+        if self.ready or self._warming:
+            return
+        self._warming = True
+        threading.Thread(target=self._load_all, daemon=True, name="model-warm-up").start()
+
+    def _load_all(self):
+        try:
+            self.analyzer, self.whisper, self.diarizer  # noqa: B018 (reading them loads them)
+        except Exception:
+            logger.exception("Loading the models failed; it will be tried again with the next recording.")
+        finally:
+            self._warming = False
 
     @property
     def whisper(self):
@@ -28,7 +50,8 @@ class Models:
             if not self._diarizer_loaded:
                 try:
                     self._diarizer = diarization.load_pipeline()
-                except Exception:
+                except Exception as e:
+                    self.diarizer_error = str(e)
                     logger.warning("Diarization unavailable.", exc_info=True)
                 self._diarizer_loaded = True
             return self._diarizer
@@ -36,8 +59,9 @@ class Models:
     @property
     def analyzer(self):
         with self._lock:
-            if self._analyzer is None:
+            if not self._analyzer_loaded:  # load_analyzer returns None without spaCy; don't retry every call
                 self._analyzer = redaction.load_analyzer()
+                self._analyzer_loaded = True
             return self._analyzer
 
     @property

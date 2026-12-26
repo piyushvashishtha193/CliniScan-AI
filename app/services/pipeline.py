@@ -84,6 +84,20 @@ def process_audio(audio_path, whisper_model, diarization_pipeline=None, language
     )
 
 
+def run_consultation(audio_path, whisper_model, diarization_pipeline=None, language=None, analyzer=None,
+                     provider=None, patient_name="", on_stage=None):
+    """The whole consultation flow used by both the UI and the API: audio -> masked transcript -> draft note."""
+    stage = on_stage or (lambda name: None)
+    result = process_audio(
+        audio_path, whisper_model, diarization_pipeline, language=language, analyzer=analyzer, provider=provider,
+        known_names=[patient_name] if patient_name else [], on_stage=stage,
+    )
+    if result.utterances:
+        stage("soap_note")
+        generate_note(result, provider=provider)
+    return result
+
+
 def generate_note(result, provider=None):
     """Write the SOAP note from the redacted transcript, then restore real values locally."""
     try:

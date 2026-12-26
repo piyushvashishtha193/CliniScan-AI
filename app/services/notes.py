@@ -72,7 +72,8 @@ Rules:
 - Say what the problem is, each medicine with when and for how long, what to eat or do,
   warning signs to come back for, and when to follow up, but ONLY what the note says.
 - Do not add medicines, doses or advice that are not in the note.
-- Keep placeholders like <PERSON_1> exactly as they are. Address the patient by that placeholder if it appears.
+- Keep placeholders like <PERSON_2> exactly as they are.
+- {address}
 - Plain text only, no headings or markdown.
 
 Note:
@@ -87,18 +88,25 @@ LANGUAGES = {
 
 def generate_patient_summary(note, known_names=(), language="hinglish", provider=None, analyzer=None):
     """
-    Plain-language instructions for the patient. Identifiers are masked before the LLM call:
-    pass every name known for this visit (the patient's, and names found in the transcript).
+    Plain-language instructions for the patient. Identifiers are masked before the LLM call.
+    known_names: the patient's name first, then any other names found in the transcript.
+
+    The note is masked with these known names and the ID patterns only, not with spaCy: on a
+    clinical note spaCy tags capitalised symptoms ("Diarrhea for 3 days") as people, and the
+    model then greets the patient by the symptom. (`analyzer` is accepted for compatibility.)
     """
     n = note if isinstance(note, dict) else note.model_dump()
-    names = [known_names] if isinstance(known_names, str) else list(known_names)
-    redactor = redaction.Redactor(analyzer, known_names=names)
+    names = [known_names] if isinstance(known_names, str) else [x for x in known_names if x]
+    redactor = redaction.Redactor(known_names=names)
+    patient_tag = redactor._tag_for("PERSON", names[0]) if names else None  # the patient is always <PERSON_1>
     masked = redactor.redact(json.dumps(n, ensure_ascii=False))
+    address = (f"The patient is {patient_tag}; address them by that placeholder." if patient_tag
+               else "Address the patient as \"Aap\" (Hinglish) or \"you\" (English); don't use a name.")
     reply = llm.generate(
-        SUMMARY_PROMPT.format(language=LANGUAGES[language], note=masked),
+        SUMMARY_PROMPT.format(language=LANGUAGES[language], note=masked, address=address),
         stage="llm_patient_summary", provider=provider,
     )
     text = redactor.result("").restore(reply.strip())
     # A tag the model invented (not in our map) would read as broken text: use the patient's first name.
-    first = names[0].split()[0] if names and names[0] else "Aap"
+    first = names[0].split()[0] if names else "Aap"
     return re.sub(r"<PERSON_\d+>", first, text)

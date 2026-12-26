@@ -42,13 +42,42 @@ def align(segments, turns):
         else:
             words.append((segment.start, segment.end, segment.text))
 
-    utterances = []
-    for start, end, text in words:
-        speaker = speaker_for(start, end, turns) if turns else "SPEAKER_00"
-        if utterances and utterances[-1].speaker == speaker:
-            last = utterances[-1]
-            last.end = end
-            last.text = f"{last.text} {text}"
+    groups = []  # [speaker, [(start, end, text), ...]]
+    for word in words:
+        speaker = speaker_for(word[0], word[1], turns) if turns else "SPEAKER_00"
+        if groups and groups[-1][0] == speaker:
+            groups[-1][1].append(word)
         else:
-            utterances.append(Utterance(speaker, start, end, text))
-    return utterances
+            groups.append([speaker, [word]])
+
+    _fix_split_sentences(groups)
+    return [
+        Utterance(speaker, ws[0][0], ws[-1][1], " ".join(w[2] for w in ws))
+        for speaker, ws in groups if ws
+    ]
+
+
+SENTENCE_END = (".", "?", "!", "।")
+MAX_MOVED_WORDS = 3
+
+
+def _fix_split_sentences(groups):
+    """
+    Speaker turns from diarization often switch a word or two late, so the first words of
+    the next speaker's sentence stay with the previous speaker:
+        Doctor: "Whereabouts is the pain? In"   Patient: "my lower abdomen."
+    If a turn ends with a capitalised, unfinished sentence and the next turn starts in lower
+    case, the dangling words (at most three) move to the next turn. The capital is required:
+    Roman Hinglish often has none, and there a lower-case start says nothing.
+    """
+    for current, nxt in zip(groups, groups[1:], strict=False):
+        ws, next_ws = current[1], nxt[1]
+        if not ws or not next_ws or ws[-1][2].endswith(SENTENCE_END):
+            continue
+        if not next_ws[0][2][:1].islower():
+            continue
+        cut = next((i + 1 for i in range(len(ws) - 1, -1, -1) if ws[i][2].endswith(SENTENCE_END)), None)
+        if cut is None or len(ws) - cut > MAX_MOVED_WORDS or not ws[cut][2][:1].isupper():
+            continue
+        nxt[1] = ws[cut:] + next_ws
+        current[1] = ws[:cut]

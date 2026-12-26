@@ -1,6 +1,7 @@
 """Who spoke when, using pyannote's community-1 pipeline."""
 
 import logging
+import os
 import warnings
 from dataclasses import dataclass
 
@@ -25,7 +26,10 @@ def load_pipeline(device=DIARIZATION_DEVICE):
 
     # We always pass a decoded waveform, so pyannote's file decoder (torchcodec) is never used;
     # its "not installed correctly" warning on Windows is noise.
-    warnings.filterwarnings("ignore", message=".*torchcodec is not installed correctly.*")
+    # The warning text starts with a newline, hence the \s*.
+    warnings.filterwarnings("ignore", message=r"\s*torchcodec is not installed correctly")
+    # Windows without Developer Mode can't make symlinks; the HF cache still works, just uses more disk.
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     from pyannote.audio import Pipeline
 
     with log_latency("diarization_load"):

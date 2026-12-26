@@ -26,7 +26,9 @@ en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_
 pdfplumber==0.11.9  # 0.11.10+ needs Pillow 13, Streamlit 1.58 needs Pillow <13
 faiss-cpu==1.16.0
 sentence-transformers==6.3.0
-# Optional, for scanned PDFs (large install): pip install easyocr
+# OCR for scanned reports and photos; its models are inside the package, so it works offline
+rapidocr==3.10.1
+onnxruntime>=1.27,<2
 
 # Printable notes
 fpdf2==2.9.0

@@ -55,6 +55,10 @@ def _gemini(prompt, json_mode, schema, model):
     # response_schema rejects fields with default values, which the SOAP schema uses.
     config = {"response_mime_type": "application/json"} if json_mode else None
     response = _get_client().models.generate_content(model=model, contents=prompt, config=config)
+    if not response.text:
+        # Blocked or cut off (e.g. a safety filter): say so instead of failing later on None.
+        reason = getattr((response.candidates or [None])[0], "finish_reason", None) or "no text returned"
+        raise RuntimeError(f"Gemini returned an empty reply ({reason}). Try again or switch to Local only.")
     return response.text
 
 
@@ -78,6 +82,21 @@ def _ollama(prompt, json_mode, schema, model):
     except httpx.ConnectError as e:
         raise RuntimeError(f"Ollama isn't running at {OLLAMA_URL}. Start it with `ollama serve`.") from e
     return response.json()["message"]["content"]
+
+
+def problem(provider):
+    """Why this provider can't be used right now, or None. Checked before a recording is processed."""
+    if provider == "gemini":
+        return None if GEMINI_API_KEY else "GEMINI_API_KEY is missing in .env, so the note can't be written."
+    import httpx
+
+    try:
+        tags = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=1.5).json()
+    except Exception:
+        return "Ollama isn't running, so the note can't be written locally. Start Ollama, or choose Cloud, masked."
+    if OLLAMA_MODEL not in {m.get("name") for m in tags.get("models", [])}:
+        return f"The local model isn't installed. Run: ollama pull {OLLAMA_MODEL}"
+    return None
 
 
 def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):

@@ -5,8 +5,9 @@ import os
 import sys
 from dataclasses import dataclass, field
 
-from app.core.config import WHISPER_COMPUTE_TYPE, WHISPER_DEVICE, WHISPER_MODEL_SIZE
+from app.core.config import ROMANIZE_HINDI, WHISPER_COMPUTE_TYPE, WHISPER_DEVICE, WHISPER_MODEL_SIZE
 from app.core.logging import log_latency
+from app.services.romanize import romanize
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ def load_model(model_size=WHISPER_MODEL_SIZE, device=WHISPER_DEVICE, compute_typ
         return WhisperModel(model_size, device="cpu", compute_type="int8")
 
 
-def transcribe(model, audio_path, language=None, initial_prompt=None):
+def transcribe(model, audio_path, language=None, initial_prompt=None, roman=ROMANIZE_HINDI):
     """language: "en", "hi" or None (auto). "en" on Hindi speech translates rather than transcribes."""
     with log_latency("transcription") as timing:
         raw_segments, info = model.transcribe(
@@ -99,7 +100,7 @@ def transcribe(model, audio_path, language=None, initial_prompt=None):
             word_timestamps=True,
             vad_filter=True,  # skips silence, which also cuts hallucinated text on long pauses
         )
-        segments = [_to_segment(s) for s in raw_segments]  # the generator does the actual work
+        segments = [_to_segment(s, roman) for s in raw_segments]  # the generator does the actual work
 
     return TranscriptionResult(
         segments=segments,
@@ -110,6 +111,7 @@ def transcribe(model, audio_path, language=None, initial_prompt=None):
     )
 
 
-def _to_segment(raw):
-    words = [Word(w.start, w.end, w.word.strip(), w.probability) for w in (raw.words or [])]
-    return Segment(start=raw.start, end=raw.end, text=raw.text.strip(), words=words)
+def _to_segment(raw, roman=False):
+    fix = romanize if roman else (lambda t: t)
+    words = [Word(w.start, w.end, fix(w.word.strip()), w.probability) for w in (raw.words or [])]
+    return Segment(start=raw.start, end=raw.end, text=fix(raw.text.strip()), words=words)

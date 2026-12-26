@@ -1,18 +1,26 @@
 """All SQL queries."""
 
 import json
-from pathlib import Path
+from datetime import date, datetime
 
-from app.core.config import INDEX_DIR
-from app.db.database import connect
+from app.db.database import connect, index_file
+from app.services.safety import allergy_list
+
+
+def _now():
+    """
+    Local time, always written explicitly. Databases made by the first version have a UTC
+    column default, and CREATE TABLE IF NOT EXISTS never updates it.
+    """
+    return datetime.now().isoformat(sep=" ", timespec="seconds")
 
 
 # ---------- Patients ----------
 def create_patient(name, age=None, sex=None, phone=None, allergies=None, conditions=None, db_path=None):
     with connect(db_path) as conn:
         cur = conn.execute(
-            "INSERT INTO patients (name, age, sex, phone, allergies, conditions) VALUES (?, ?, ?, ?, ?, ?)",
-            (name.strip(), age, sex, phone, allergies, conditions),
+            "INSERT INTO patients (name, age, sex, phone, allergies, conditions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (name.strip(), age, sex, phone, allergies, conditions, _now()),
         )
         return cur.lastrowid
 
@@ -36,7 +44,7 @@ def delete_patient(patient_id, db_path=None, index_dir=None):
     """Removes the patient, their consultations, reports and report index."""
     with connect(db_path) as conn:
         conn.execute("DELETE FROM patients WHERE id = ?", (patient_id,))
-    index = Path(index_dir or INDEX_DIR) / f"patient_{patient_id}.faiss"
+    index = index_file(patient_id, index_dir)
     index.unlink(missing_ok=True)
 
 
@@ -45,8 +53,9 @@ def list_patients(search="", db_path=None):
         rows = conn.execute(
             """SELECT p.*, COUNT(c.id) AS consultations, MAX(c.created_at) AS last_visit
                FROM patients p LEFT JOIN consultations c ON c.patient_id = p.id
-               WHERE p.name LIKE ? GROUP BY p.id ORDER BY COALESCE(MAX(c.created_at), p.created_at) DESC""",
-            (f"%{search.strip()}%",),
+               WHERE p.name LIKE ? OR REPLACE(COALESCE(p.phone, ''), ' ', '') LIKE ?
+               GROUP BY p.id ORDER BY COALESCE(MAX(c.created_at), p.created_at) DESC""",
+            (f"%{search.strip()}%", f"%{search.replace(' ', '')}%"),
         ).fetchall()
         return [dict(r) for r in rows]
 
@@ -64,8 +73,8 @@ def save_consultation(patient_id, result, language=None, llm_provider=None, note
         cur = conn.execute(
             """INSERT INTO consultations (patient_id, language, audio_seconds, transcript_json,
                    redacted_transcript, soap_json, role_method, llm_provider, reviewed, reviewed_at,
-                   masked_json, note_seconds)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN datetime('now', 'localtime') END, ?, ?)""",
+                   masked_json, note_seconds, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 patient_id,
                 language or result.transcription.language,
@@ -76,22 +85,52 @@ def save_consultation(patient_id, result, language=None, llm_provider=None, note
                 result.role_method,
                 llm_provider,
                 int(reviewed),
-                int(reviewed),
+                _now() if reviewed else None,
                 json.dumps(result.redaction.counts),
                 note_seconds,
+                _now(),
             ),
         )
         return cur.lastrowid
 
 
 def update_note(consultation_id, note, reviewed=True, db_path=None):
-    """Replace the note: the doctor's reviewed version, or a regenerated draft (reviewed=False)."""
+    """
+    Replace the note: the doctor's reviewed version, or a regenerated draft (reviewed=False).
+    Patient instructions written from the old note are cleared if the note changed, so a
+    stale dose can never be handed to the patient.
+    """
+    note_json = note.model_dump_json()
     with connect(db_path) as conn:
         conn.execute(
-            """UPDATE consultations SET soap_json = ?, reviewed = ?,
-                   reviewed_at = CASE WHEN ? THEN datetime('now', 'localtime') END WHERE id = ?""",
-            (note.model_dump_json(), int(reviewed), int(reviewed), consultation_id),
+            """UPDATE consultations SET
+                   patient_summary = CASE WHEN soap_json = ? THEN patient_summary END,
+                   soap_json = ?, reviewed = ?,
+                   reviewed_at = ? WHERE id = ?""",
+            (note_json, note_json, int(reviewed), _now() if reviewed else None, consultation_id),
         )
+
+
+def approve_note(consultation_id, note, db_path=None):
+    """
+    The doctor's approval, used by the UI and the API: save the note as reviewed and copy
+    allergies mentioned in the visit to the patient's record. Returns the allergies added.
+    """
+    update_note(consultation_id, note, reviewed=True, db_path=db_path)
+    patient_id = get_consultation(consultation_id, db_path=db_path)["patient_id"]
+    return add_allergies(patient_id, note.subjective.allergies, db_path=db_path)
+
+
+def add_allergies(patient_id, allergies, db_path=None):
+    """Add allergies found in a visit to the patient's record (no duplicates). Returns the ones added."""
+    patient = get_patient(patient_id, db_path=db_path)
+    current = allergy_list(patient.get("allergies") or "")
+    merged = allergy_list(current, allergies)
+    added = merged[len(current):]
+    if added:
+        with connect(db_path) as conn:
+            conn.execute("UPDATE patients SET allergies = ? WHERE id = ?", (", ".join(merged), patient_id))
+    return added
 
 
 def set_patient_summary(consultation_id, text, db_path=None):
@@ -111,12 +150,18 @@ def list_drafts(limit=20, db_path=None):
         return [_consultation(r) for r in rows]
 
 
+def count_drafts(db_path=None):
+    with connect(db_path) as conn:
+        return conn.execute("SELECT COUNT(*) FROM consultations WHERE reviewed = 0").fetchone()[0]
+
+
 def todays_consultations(db_path=None):
     with connect(db_path) as conn:
         rows = conn.execute(
             """SELECT c.*, p.name AS patient_name, p.age, p.sex FROM consultations c
                JOIN patients p ON p.id = c.patient_id
-               WHERE date(c.created_at) = date('now', 'localtime') ORDER BY c.created_at, c.id""",
+               WHERE date(c.created_at) = ? ORDER BY c.created_at, c.id""",
+            (date.today().isoformat(),),
         ).fetchall()
         return [_consultation(r) for r in rows]
 
@@ -134,6 +179,11 @@ def dashboard_stats(db_path=None):
         "masked_today": sum(sum(c["masked"].values()) for c in today),
         "avg_note_seconds": sum(times) / len(times) if times else None,
     }
+
+
+def has_consultations(db_path=None):
+    with connect(db_path) as conn:
+        return conn.execute("SELECT 1 FROM consultations LIMIT 1").fetchone() is not None
 
 
 def delete_consultation(consultation_id, db_path=None):
@@ -164,11 +214,12 @@ def _consultation(row):
 
 
 # ---------- Reports (RAG) ----------
-def add_report(patient_id, filename, pages, chunks, db_path=None):
-    """chunks: list of (page, text). Returns (report_id, [chunk ids])."""
+def add_report(patient_id, filename, pages, chunks, scanned=0, db_path=None):
+    """chunks: list of (page, text). scanned: pages read by OCR. Returns (report_id, [chunk ids])."""
     with connect(db_path) as conn:
         report_id = conn.execute(
-            "INSERT INTO reports (patient_id, filename, pages) VALUES (?, ?, ?)", (patient_id, filename, pages)
+            "INSERT INTO reports (patient_id, filename, pages, scanned, uploaded_at) VALUES (?, ?, ?, ?, ?)",
+            (patient_id, filename, pages, scanned, _now()),
         ).lastrowid
         ids = [
             conn.execute(
@@ -199,7 +250,7 @@ def delete_report(report_id, db_path=None):
 def get_chunks(patient_id, db_path=None):
     with connect(db_path) as conn:
         rows = conn.execute(
-            """SELECT ch.id, ch.page, ch.text, ch.report_id, r.filename
+            """SELECT ch.id, ch.page, ch.text, ch.report_id, r.filename, r.scanned, r.uploaded_at
                FROM report_chunks ch JOIN reports r ON r.id = ch.report_id
                WHERE ch.patient_id = ? ORDER BY ch.id""",
             (patient_id,),
@@ -210,8 +261,8 @@ def get_chunks(patient_id, db_path=None):
 # ---------- Jobs (background processing) ----------
 def create_job(job_id, patient_id, db_path=None):
     with connect(db_path) as conn:
-        conn.execute("INSERT INTO jobs (id, status, stage, patient_id) VALUES (?, 'queued', 'queued', ?)",
-                     (job_id, patient_id))
+        conn.execute("INSERT INTO jobs (id, status, stage, patient_id, created_at, updated_at) "
+                     "VALUES (?, 'queued', 'queued', ?, ?, ?)", (job_id, patient_id, _now(), _now()))
 
 
 def update_job(job_id, db_path=None, **fields):
@@ -219,12 +270,23 @@ def update_job(job_id, db_path=None, **fields):
     sets = {k: v for k, v in fields.items() if k in allowed}
     if not sets:
         return
-    assignments = ", ".join(f"{k} = ?" for k in sets) + ", updated_at = datetime('now', 'localtime')"
+    assignments = ", ".join(f"{k} = ?" for k in sets) + ", updated_at = ?"
     with connect(db_path) as conn:
-        conn.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*sets.values(), job_id))
+        conn.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*sets.values(), _now(), job_id))
 
 
 def get_job(job_id, db_path=None):
     with connect(db_path) as conn:
         row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
+
+
+def fail_unfinished_jobs(db_path=None):
+    """Mark jobs left queued/running by a restart as failed. Returns how many."""
+    with connect(db_path) as conn:
+        cur = conn.execute(
+            """UPDATE jobs SET status = 'failed', error = 'Server restarted before the job finished',
+                   updated_at = ? WHERE status IN ('queued', 'running')""",
+            (_now(),),
+        )
+        return cur.rowcount

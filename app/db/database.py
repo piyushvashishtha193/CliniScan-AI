@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from app.core.config import DB_PATH
+from app.core.config import DB_PATH, INDEX_DIR
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS patients (
@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS reports (
     patient_id   INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
     filename     TEXT NOT NULL,
     uploaded_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-    pages        INTEGER
+    pages        INTEGER,
+    scanned      INTEGER NOT NULL DEFAULT 0   -- how many pages were read by OCR
 );
 
 CREATE TABLE IF NOT EXISTS report_chunks (
@@ -68,9 +69,28 @@ CREATE INDEX IF NOT EXISTS idx_chunks_patient ON report_chunks(patient_id);
 """
 
 
+def workspace():
+    """
+    Folder holding this caller's database and indexes, or None for the normal paths.
+    The public demo replaces this function, so every visitor gets a separate copy (ui/shared.py).
+    """
+    return None
+
+
+def _db_file():
+    folder = workspace()
+    return Path(folder) / "cliniscan.db" if folder else Path(DB_PATH)
+
+
+def index_file(patient_id, index_dir=None):
+    """The FAISS index of one patient's reports."""
+    folder = index_dir or (Path(workspace()) / "indexes" if workspace() else INDEX_DIR)
+    return Path(folder) / f"patient_{patient_id}.faiss"
+
+
 @contextmanager
 def connect(db_path=None):
-    path = Path(db_path or DB_PATH)
+    path = Path(db_path) if db_path else _db_file()
     if str(path) != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False)
@@ -90,6 +110,7 @@ MIGRATIONS = [
     ("consultations", "masked_json", "TEXT"),
     ("consultations", "note_seconds", "REAL"),
     ("consultations", "patient_summary", "TEXT"),
+    ("reports", "scanned", "INTEGER NOT NULL DEFAULT 0"),
     ("patients", "allergies", "TEXT"),
     ("patients", "conditions", "TEXT"),
 ]

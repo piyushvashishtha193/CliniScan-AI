@@ -1,23 +1,25 @@
 """
 Q&A over a patient's lab reports.
 
-PDF -> pages -> line chunks -> embeddings -> one FAISS index per patient,
+PDF or photo -> pages (OCR for scans) -> line chunks -> embeddings -> one FAISS index per patient,
 so a question can only ever retrieve that patient's reports.
 """
 
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 from pydantic import BaseModel, ValidationError
 
-from app.core.config import EMBEDDING_MODEL, INDEX_DIR
+from app.core.config import EMBEDDING_MODEL
 from app.core.logging import log_latency
 from app.db import repository
-from app.services import llm, redaction
+from app.db.database import index_file
+from app.services import llm, ocr, redaction
+from app.services.romanize import romanize
 
 logger = logging.getLogger(__name__)
 
@@ -27,55 +29,84 @@ TOP_K = 5
 MIN_PAGE_CHARS = 30  # less text than this on a page = probably a scan
 
 
-# ---------- PDF -> pages -> chunks ----------
-def extract_pages(pdf_path):
-    """Return [(page_number, text)]. Scanned pages go through OCR when available."""
+IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+# ---------- File -> pages -> chunks ----------
+@dataclass
+class Page:
+    number: int
+    text: str
+    scanned: bool = False
+    check: list = field(default_factory=list)  # rows OCR was unsure about
+    image: object = None                       # the page picture, to compare a scan with its text
+    not_english: bool = False                  # parts are in Hindi or another script OCR can't read
+
+
+def read_report(path):
+    """Read a PDF, or a photo/scan as an image. Pages without real text go through OCR."""
+    if Path(path).suffix.lower() in IMAGE_TYPES:
+        from PIL import Image
+
+        with Image.open(path) as image:
+            return [_scanned_page(1, image)]
+
     import pdfplumber
+    from pdfplumber.utils.exceptions import PdfminerException
 
     pages = []
-    with pdfplumber.open(pdf_path) as pdf:
-        for i, page in enumerate(pdf.pages, start=1):
-            text = page.extract_text() or ""
-            if len(text.strip()) < MIN_PAGE_CHARS:
-                text = _ocr_page(page) or text
-            pages.append((i, text))
+    try:
+        with pdfplumber.open(path) as pdf:
+            for number, page in enumerate(pdf.pages, start=1):
+                text = page.extract_text() or ""
+                if _is_scan(page, text):
+                    pages.append(_scanned_page(number, page.to_image(resolution=200).original.convert("RGB")))
+                else:
+                    pages.append(Page(number, _one_script(text)))
+    except PdfminerException as e:
+        if "password" in repr(e).lower():
+            raise ValueError("it is password protected. Open it, save a copy without the password, and add that copy") from e
+        raise ValueError("the file is damaged or isn't a real PDF") from e
     return pages
 
 
-def _ocr_page(page):
-    try:
-        import easyocr
-    except ImportError:
-        logger.info("Page %s looks scanned but EasyOCR isn't installed; skipping OCR.", page.page_number)
-        return ""
-    reader = _ocr_reader(easyocr)
-    image = np.array(page.to_image(resolution=200).original)
-    return "\n".join(reader.readtext(image, detail=0, paragraph=True))
+def _one_script(text):
+    """
+    Hindi reports become Roman Hinglish, like the transcripts: names are then masked by the same
+    rules, and a question typed in Hinglish finds them. "(cid:29)" is what a PDF gives for a letter
+    shape it can't name; the letters themselves are still there.
+    """
+    return romanize(re.sub(r"\(cid:\d+\)", "", text))
 
 
-_reader = None
+def _is_scan(page, text):
+    """No text, or only a stamp like "Scanned with CamScanner" on top of a page-sized picture."""
+    if len(text.strip()) < MIN_PAGE_CHARS:
+        return True
+    picture = sum(abs(i["x1"] - i["x0"]) * abs(i["bottom"] - i["top"]) for i in page.images)
+    return len(text.strip()) < 200 and picture > 0.5 * float(page.width) * float(page.height)
 
 
-def _ocr_reader(easyocr):
-    global _reader
-    if _reader is None:
-        _reader = easyocr.Reader(["en"], gpu=False)
-    return _reader
+def _scanned_page(number, image):
+    rows, image = ocr.read_page(image)
+    not_english = any(ocr.UNREADABLE.search(r.text) for r in rows)
+    return Page(number, "\n".join(r.text for r in rows), scanned=True, check=[r.text for r in rows if r.check],
+                image=image, not_english=not_english)
 
 
 def chunk_pages(pages, max_chars=CHUNK_CHARS, overlap_lines=CHUNK_OVERLAP_LINES):
     """Chunks of whole lines: lab reports are one test per line, so never split a value from its name."""
     chunks = []
-    for page_no, text in pages:
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for page in pages:
+        lines = [line.strip() for line in page.text.splitlines() if line.strip()]
         current = []
         for line in lines:
             if current and sum(len(x) + 1 for x in current) + len(line) > max_chars:
-                chunks.append((page_no, "\n".join(current)))
+                chunks.append((page.number, "\n".join(current)))
                 current = current[-overlap_lines:] if overlap_lines else []
             current.append(line)
         if current:
-            chunks.append((page_no, "\n".join(current)))
+            chunks.append((page.number, "\n".join(current)))
     return chunks
 
 
@@ -97,36 +128,39 @@ class Embedder:
         return np.asarray(vectors, dtype="float32")
 
 
-def _index_path(patient_id, index_dir=None):
-    return Path(index_dir or INDEX_DIR) / f"patient_{patient_id}.faiss"
-
-
 def _load_index(patient_id, dim, index_dir=None):
     import faiss
 
-    path = _index_path(patient_id, index_dir)
+    path = index_file(patient_id, index_dir)
     if path.exists():
         return faiss.read_index(str(path))
     # Inner product on normalised vectors = cosine similarity. IDMap keeps our chunk ids.
     return faiss.IndexIDMap(faiss.IndexFlatIP(dim))
 
 
-def ingest_report(patient_id, pdf_path, filename, embedder, db_path=None, index_dir=None):
-    """Extract, chunk, store and index one PDF. Returns (report_id, chunk count)."""
+def ingest_report(patient_id, path, filename, embedder, db_path=None, index_dir=None):
+    """Read, store and index one report in a single step (API). Returns (report_id, chunk count, pages)."""
+    pages = read_report(path)
+    report_id, n = add_pages(patient_id, pages, filename, embedder, db_path=db_path, index_dir=index_dir)
+    return report_id, n, pages
+
+
+def add_pages(patient_id, pages, filename, embedder, db_path=None, index_dir=None):
+    """Store and index pages that are already read (and, for scans, checked). Returns (report_id, chunk count)."""
     import faiss
 
+    chunks = chunk_pages(pages)
+    if not chunks:
+        raise ValueError("no text was found in it")
     with log_latency("rag_ingest"):
-        pages = extract_pages(pdf_path)
-        chunks = chunk_pages(pages)
-        if not chunks:
-            raise ValueError("No text found in this PDF (scanned pages need EasyOCR installed).")
-
-        report_id, chunk_ids = repository.add_report(patient_id, filename, len(pages), chunks, db_path=db_path)
+        # Embed first: if that fails, no half-added report is left in the database.
         vectors = embedder.encode([text for _, text in chunks])
+        report_id, chunk_ids = repository.add_report(patient_id, filename, len(pages), chunks,
+                                                     scanned=sum(p.scanned for p in pages), db_path=db_path)
 
         index = _load_index(patient_id, vectors.shape[1], index_dir)
         index.add_with_ids(vectors, np.asarray(chunk_ids, dtype="int64"))
-        path = _index_path(patient_id, index_dir)
+        path = index_file(patient_id, index_dir)
         path.parent.mkdir(parents=True, exist_ok=True)
         faiss.write_index(index, str(path))
     return report_id, len(chunks)
@@ -137,7 +171,7 @@ def remove_report(patient_id, report_id, db_path=None, index_dir=None):
     import faiss
 
     chunk_ids = repository.delete_report(report_id, db_path=db_path)
-    path = _index_path(patient_id, index_dir)
+    path = index_file(patient_id, index_dir)
     if chunk_ids and path.exists():
         index = faiss.read_index(str(path))
         index.remove_ids(np.asarray(chunk_ids, dtype="int64"))
@@ -146,16 +180,22 @@ def remove_report(patient_id, report_id, db_path=None, index_dir=None):
 
 def retrieve(patient_id, question, embedder, k=TOP_K, db_path=None, index_dir=None):
     """Top chunks from this patient's reports. Exact word matches get a small boost (helps with HbA1c, TSH...)."""
-    path = _index_path(patient_id, index_dir)
+    path = index_file(patient_id, index_dir)
     if not path.exists():
         return []
     import faiss
 
     index = faiss.read_index(str(path))
+    if index.ntotal == 0:  # every report was deleted
+        return []
+    question = romanize(question)
     query = embedder.encode([question])
     scores, ids = index.search(query, min(max(k * 3, 10), index.ntotal))
 
     chunks = {c["id"]: c for c in repository.get_chunks(patient_id, db_path=db_path)}
+    dates = {}  # the date is printed once at the top, but every excerpt needs it
+    for c in chunks.values():
+        dates[c["report_id"]] = dates.get(c["report_id"]) or report_date(c["text"])
     q_words = _words(question)
     hits = []
     for score, chunk_id in zip(scores[0], ids[0], strict=True):
@@ -163,9 +203,21 @@ def retrieve(patient_id, question, embedder, k=TOP_K, db_path=None, index_dir=No
         if chunk is None:
             continue
         overlap = len(q_words & _words(chunk["text"])) / max(len(q_words), 1)
-        hits.append({**chunk, "score": float(score) + 0.2 * overlap})
+        dated = dates[chunk["report_id"]] or f"not printed, added {chunk['uploaded_at'][:10]}"
+        hits.append({**chunk, "dated": dated, "score": float(score) + 0.2 * overlap})
     hits.sort(key=lambda h: h["score"], reverse=True)
     return hits[:k]
+
+
+REPORT_DATE = re.compile(
+    r"(?:collected|collection|sample|received|reported|report|registered|date|dinaank|taarikh)[^\n\d]{0,25}"
+    r"(\d{1,2}[\s./-]*[a-z]{3,9}[\s./,-]*\d{2,4}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})\b", re.IGNORECASE)
+
+
+def report_date(text):
+    """The date printed on the report ("Collected : 12 Nov 2026"), as printed, or None."""
+    match = REPORT_DATE.search(text)
+    return " ".join(match.group(1).split()) if match else None
 
 
 def _words(text):
@@ -189,7 +241,9 @@ ANSWER_PROMPT = """You answer a doctor's question about ONE patient's lab report
 Use ONLY the numbered report excerpts below. Quote values with their units and
 reference ranges when given. If the excerpts don't contain the answer, say
 "Not found in the uploaded reports." Do not guess or use outside knowledge
-about the patient. Cite the excerpts you used by number.
+about the patient. If a test appears in more than one report, give the newest value
+first and mention the older ones with their dates.
+Cite the excerpts you used by number.
 Keep placeholders like <PERSON_1> exactly as they are.
 
 Reply with JSON only: {{"answer": "...", "citations": [1, 2]}}
@@ -201,17 +255,20 @@ Question: {question}
 """
 
 
-def answer_question(patient_id, question, embedder, provider=None, known_names=(), db_path=None, index_dir=None):
+def answer_question(patient_id, question, embedder, provider=None, known_names=(), analyzer=None,
+                    db_path=None, index_dir=None):
     hits = retrieve(patient_id, question, embedder, db_path=db_path, index_dir=index_dir)
     if not hits:
         return Answer("No reports uploaded for this patient yet.", [])
 
-    redactor = redaction.Redactor(known_names=known_names)
-    # The question is masked together with the excerpts so both share the same tags.
-    # File names stay out of the prompt: they often contain the patient's name.
-    masked_question, *redacted = redactor.redact_many([question, *(h["text"] for h in hits)])
+    # The question and the excerpts are masked together, so a name gets the same tag in both.
+    # File names are not sent at all: they often contain the patient's name.
+    redactor = redaction.Redactor(analyzer, known_names=known_names)
+    masked_question, *redacted = redactor.redact_many([romanize(question)] + [h["text"] for h in hits])
+    report_no = {rid: n for n, rid in enumerate(dict.fromkeys(h["report_id"] for h in hits), 1)}
     excerpts = "\n\n".join(
-        f"[{i}] (page {h['page']})\n{text}" for i, (h, text) in enumerate(zip(hits, redacted, strict=True), 1)
+        f"[{i}] (report {report_no[h['report_id']]}, date {h['dated']}, page {h['page']})\n{text}"
+        for i, (h, text) in enumerate(zip(hits, redacted, strict=True), 1)
     )
     reply = llm.generate(
         ANSWER_PROMPT.format(excerpts=excerpts, question=masked_question),
