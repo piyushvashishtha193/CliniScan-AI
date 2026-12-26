@@ -17,12 +17,12 @@ from app.db import repository  # noqa: E402
 
 setup_logging()
 
-st.set_page_config(page_title="CliniScan AI", page_icon="🩺", layout="wide")
-st.markdown(f"<style>{(UI_DIR / 'styles.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
-st.logo(str(UI_DIR / "logo.svg"), size="large")
+st.set_page_config(page_title="CliniScan AI", page_icon=str(UI_DIR / "icon.svg"), layout="wide")
+shared.load_styles(UI_DIR)
+st.logo(str(UI_DIR / "logo.svg"), size="large", icon_image=str(UI_DIR / "icon.svg"))
 shared.database()
 
-to_review = repository.dashboard_stats()["to_review"]
+to_review = repository.count_drafts()
 views = UI_DIR / "views"
 shared.PAGES.update({
     "home": st.Page(views / "home.py", title="Home", icon=":material/home:", default=True),
@@ -36,5 +36,7 @@ if SHOW_SYSTEM_PAGE:
     pages.append(st.Page(views / "system.py", title="System", icon=":material/monitoring:"))
 
 page = st.navigation(pages)
+shared.follow_navigation(page)
 shared.sidebar()
+shared.demo_banner()
 page.run()

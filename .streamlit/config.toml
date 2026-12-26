@@ -1,8 +1,37 @@
 [theme]
-base="light"
-primaryColor="#0B6B5C"
-backgroundColor="#F4F6F5"
-secondaryBackgroundColor="#FFFFFF"
-textColor="#14221F"
-font="sans serif"
-borderColor="#E2E8E6"
+base = "light"
+primaryColor = "#0E5A4C"
+backgroundColor = "#F4F6F5"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1D2B28"
+borderColor = "#DCE3E0"
+linkColor = "#0E5A4C"
+font = "Anek, system-ui, sans-serif"
+headingFont = "Anek, system-ui, sans-serif"
+baseFontSize = 16
+baseRadius = "8px"
+buttonRadius = "8px"
+redTextColor = "#9F2A1C"
+redBackgroundColor = "#FBE9E6"
+orangeTextColor = "#84500A"
+orangeBackgroundColor = "#FDF1DA"
+yellowTextColor = "#84500A"
+yellowBackgroundColor = "#FDF1DA"
+blueTextColor = "#3A3F8F"
+blueBackgroundColor = "#ECEDF8"
+greenTextColor = "#0E5A4C"
+greenBackgroundColor = "#E4F0EC"
+
+[theme.sidebar]
+primaryColor = "#BFE3D6"
+backgroundColor = "#0F3F37"
+secondaryBackgroundColor = "#175247"
+textColor = "#EAF3F0"
+borderColor = "#24574D"
+
+[browser]
+# Don't send usage statistics to Streamlit: this app handles patient data.
+gatherUsageStats = false
+
+[server]
+maxUploadSize = 100  # MB; consultation audio and lab reports

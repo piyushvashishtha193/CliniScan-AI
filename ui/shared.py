@@ -1,56 +1,105 @@
-"""Pieces shared by the Streamlit pages: cached models, sidebar, small HTML renderers, note editor."""
+"""Pieces shared by the Streamlit pages: models, navigation, small HTML renderers, note editor."""
 
+import base64
 import html
-from datetime import datetime
+import io
+import re
+import shutil
+import time
+import uuid
+from datetime import date, datetime
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from app.core.config import DOCTOR_DEGREE, DOCTOR_NAME, DOCTOR_REG_NO
-from app.db import repository
-from app.db.database import init_db
+from app.core.config import CLINIC_ADDRESS, CLINIC_NAME, DEMO_MODE, DOCTOR_DEGREE, DOCTOR_NAME, DOCTOR_REG_NO
+from app.db import database as db
+from app.db import demo, repository
 from app.schemas.soap import SOAPNote
-from app.services import diarization, export, rag, redaction, transcription
+from app.services import export, safety
 
 PAGES = {}  # filled by streamlit_app.py so pages can link to each other
 
 LANGUAGES = {"Hinglish": "hi", "English": "en", "Auto": None}
 PRIVACY = {"Cloud, masked": "gemini", "Local only": "ollama"}
+DEMO_CLIP = Path(__file__).resolve().parent.parent / "samples" / "demo_consultation.wav"
 MED_COLUMNS = ["name", "dose", "frequency", "duration", "instructions"]
 
-LOGO = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" '
-        'stroke-linecap="round" aria-hidden="true"><path d="M3 12h3l2-6 4 12 2-6h7"></path></svg>')
+
+# ---------- Database ----------
+DEMO_DIR = Path("data/demo")
+DEMO_HOURS = 6
 
 
-# ---------- Cached resources ----------
-@st.cache_resource
-def whisper_model():
-    return transcription.load_model()
+def _visitor_folder():
+    """Public demo: each visitor works in their own folder, so nobody sees or deletes another visitor's data."""
+    visitor = st.session_state.get("visitor")
+    return DEMO_DIR / visitor if visitor else None
 
 
-@st.cache_resource
-def diarization_pipeline():
-    """(pipeline, error). The app still works without speaker labels."""
-    try:
-        return diarization.load_pipeline(), None
-    except Exception as e:
-        return None, str(e)
-
-
-@st.cache_resource
-def phi_analyzer():
-    return redaction.load_analyzer()
-
-
-@st.cache_resource
-def embedder():
-    return rag.Embedder()
-
-
-@st.cache_resource
 def database():
-    init_db()
-    return True
+    if not DEMO_MODE:
+        _init_once()
+        return
+    db.workspace = _visitor_folder
+    if "visitor" not in st.session_state:
+        for old in DEMO_DIR.glob("*"):  # copies left by earlier visitors
+            if time.time() - old.stat().st_mtime > DEMO_HOURS * 3600:
+                shutil.rmtree(old, ignore_errors=True)
+        st.session_state["visitor"] = uuid.uuid4().hex
+        db.init_db()
+        demo.seed()
+
+
+@st.cache_resource(show_spinner=False)
+def _init_once():
+    db.init_db()
+
+
+@st.cache_data(show_spinner=False)
+def _stylesheet(css_path, font_path, changed):
+    """The CSS with the font inside it: no font CDN, and Streamlit's static file route fails with Starlette 1.10."""
+    font = base64.b64encode(font_path.read_bytes()).decode()
+    return (f"<style>@font-face {{ font-family: Anek; font-weight: 100 800; font-display: swap; "
+            f"src: url(data:font/woff2;base64,{font}) format('woff2'); }}\n{css_path.read_text(encoding='utf-8')}</style>")
+
+
+def load_styles(ui_dir):
+    css, font = ui_dir / "styles.css", ui_dir / "fonts" / "AnekLatin.woff2"
+    st.html(_stylesheet(css, font, css.stat().st_mtime))
+
+
+# ---------- Moving between pages ----------
+# What each page has open. Opening a page from the sidebar starts it fresh: "To review" shows the
+# list, and "New consultation" asks for the patient again, so nobody is recorded into the record of
+# the previous patient.
+OPEN_ITEM = {"review": "review_id", "patients": "profile_id", "consultation": "patient_id"}
+
+
+def go(page, item_id=None):
+    """Button callback: open a page, optionally on one visit or patient."""
+    if page in OPEN_ITEM and item_id is not None:
+        st.session_state[OPEN_ITEM[page]] = item_id
+    st.session_state["go_to"] = page
+
+
+def close(page):
+    """Button callback: back to the page's list."""
+    st.session_state.pop(OPEN_ITEM[page], None)
+
+
+def follow_navigation(page):
+    target = st.session_state.pop("go_to", None)
+    if target:
+        st.session_state["arriving"] = target
+        if PAGES[target] != page:
+            st.switch_page(PAGES[target])
+    current = next((k for k, p in PAGES.items() if p == page), "system")
+    arrived_by_button = st.session_state.pop("arriving", None) == current
+    if current != st.session_state.get("current_page") and not arrived_by_button and current in OPEN_ITEM:
+        st.session_state.pop(OPEN_ITEM[current], None)
+    st.session_state["current_page"] = current
 
 
 # ---------- Settings kept across pages ----------
@@ -64,40 +113,104 @@ def settings():
     }
 
 
+def _keep_setting(name):
+    if st.session_state.get(f"w-{name}"):  # clicking the selected option again gives None: keep the old value
+        st.session_state[name] = st.session_state[f"w-{name}"]
+
+
 def settings_controls():
-    # Widgets without a key keep no state of their own, so the choice survives page switches.
     settings()
     col1, col2 = st.columns(2)
-    language = col1.segmented_control("Language", list(LANGUAGES), default=st.session_state["language_label"],
-                                      help="Hinglish gives Roman script with English medical terms. "
-                                           "English translates Hindi speech.")
-    privacy = col2.segmented_control("Privacy", list(PRIVACY), default=st.session_state["privacy_label"],
-                                     help="Cloud sends only masked text to Gemini. Local needs Ollama running.")
-    if language:
-        st.session_state["language_label"] = language
-    if privacy:
-        st.session_state["privacy_label"] = privacy
+    col1.segmented_control("Spoken language", list(LANGUAGES), default=st.session_state["language_label"],
+                           key="w-language_label", on_change=_keep_setting, args=("language_label",),
+                           help="Hinglish gives Roman script with English medical terms. English translates Hindi speech.")
+    col2.segmented_control("Privacy", list(PRIVACY), default=st.session_state["privacy_label"],
+                           key="w-privacy_label", on_change=_keep_setting, args=("privacy_label",),
+                           help="Cloud sends only masked text to Gemini. Local needs Ollama running on this computer.")
 
 
-def current_patient():
-    pid = st.session_state.get("patient_id")
+def open_patient(key):
+    """The patient open on a page ("patient_id" or "profile_id"), or None if there is none any more."""
+    pid = st.session_state.get(key)
     patient = repository.get_patient(pid) if pid else None
     if pid and not patient:
-        st.session_state.pop("patient_id", None)
+        st.session_state.pop(key, None)
     return patient
 
 
 def sidebar():
     with st.sidebar:
-        mode = "Local only" if st.session_state.get("privacy_label") == "Local only" else "Cloud, masked"
-        text = ("Nothing leaves this computer." if mode == "Local only"
-                else "Names, phones and IDs are masked before any text leaves this computer.")
-        st.markdown(f'<div class="side-box"><b>Privacy: {mode}</b>{text}</div>', unsafe_allow_html=True)
+        local = st.session_state.get("privacy_label") == "Local only"
+        mode = "Local only" if local else "Cloud, masked"
+        text = ("Nothing leaves this computer." if local
+                else "Names, phone numbers and IDs are masked before any text is sent to the AI.")
         st.markdown(
-            f'<div class="doctor"><span class="avatar">{initials(DOCTOR_NAME)}</span>'
-            f'<div><b>{html.escape(DOCTOR_NAME)}</b><small>{html.escape(DOCTOR_DEGREE or "Clinician")}</small></div></div>',
-            unsafe_allow_html=True,
-        )
+            f'<div class="side-who">{html.escape(DOCTOR_NAME)}<small>{html.escape(DOCTOR_DEGREE or "Clinician")}</small></div>'
+            f'<div class="side-privacy"><b>{mode}</b>{text}</div>', unsafe_allow_html=True)
+
+
+def demo_banner():
+    if DEMO_MODE:
+        st.markdown('<div class="demo-banner"><b>Demo with made-up patients.</b> This copy is only yours and '
+                    "starts fresh when you refresh the page. Please don't enter real patient details.</div>", unsafe_allow_html=True)
+
+
+# ---------- Patient dialogs ----------
+def _patient_form(existing=None):
+    existing = existing or {}
+    name = st.text_input("Name", existing.get("name", ""))
+    col1, col2 = st.columns(2)
+    age = col1.number_input("Age", min_value=0, max_value=120, value=existing.get("age"))
+    sexes = ["", "F", "M", "Other"]
+    current = existing.get("sex") if existing.get("sex") in sexes else ""
+    sex = col2.selectbox("Sex", sexes, index=sexes.index(current or ""),
+                         format_func=lambda v: {"F": "Female", "M": "Male", "": "Not given"}.get(v, v))
+    phone = st.text_input("Phone (optional)", existing.get("phone") or "")
+    allergies = st.text_input("Allergies (comma-separated)", existing.get("allergies") or "",
+                              placeholder="e.g. Sulfa drugs, Penicillin")
+    conditions = st.text_input("Long-term conditions (comma-separated)", existing.get("conditions") or "",
+                               placeholder="e.g. Type 2 diabetes, Hypertension")
+    return {"name": " ".join(name.split()), "age": int(age) if age is not None else None, "sex": sex or None,
+            "phone": phone.strip() or None, "conditions": conditions.strip() or None,
+            "allergies": allergies.strip() or None}
+
+
+@st.dialog("New patient")
+def add_patient(then="patients"):
+    """then: the page to open with the new patient selected."""
+    data = _patient_form()
+    same = [p for p in repository.list_patients(data["name"]) if p["name"].lower() == data["name"].lower()] if data["name"] else []
+    if same:
+        st.warning(f"There is already a patient called {same[0]['name']} ({patient_meta(same[0]) or 'no details'}). "
+                   "Add another only if this is a different person.")
+    if st.button("Add patient", type="primary"):
+        if not data["name"]:
+            st.error("Enter the patient's name.")
+            return
+        go(then, repository.create_patient(**data))
+        st.rerun()
+
+
+@st.dialog("Edit patient")
+def edit_patient(p):
+    data = _patient_form(p)
+    if st.button("Save changes", type="primary"):
+        if not data["name"]:
+            st.error("Enter the patient's name.")
+            return
+        repository.update_patient(p["id"], **data)
+        st.rerun()
+
+
+@st.dialog("Delete patient")
+def delete_patient(p):
+    st.write(f"Delete **{md(p['name'])}** with all their visits and reports? This can't be undone.")
+    col1, col2 = st.columns(2)
+    if col1.button("Delete patient", type="primary", width="stretch"):
+        repository.delete_patient(p["id"])
+        st.rerun()
+    if col2.button("Keep", width="stretch"):
+        st.rerun()
 
 
 # ---------- Small renderers ----------
@@ -107,67 +220,91 @@ MASK_NAMES = {"PERSON": ("name", "names"), "PHONE": ("phone number", "phone numb
 
 
 def masked_summary(counts):
-    parts = [f"{n} {MASK_NAMES.get(k, (k.lower(), k.lower()))[n != 1]}" for k, n in sorted(counts.items())]
-    return ", ".join(parts) or "nothing that needed masking"
+    """"1 name and 2 places", or "" when nothing was masked."""
+    parts = [f"{n} {MASK_NAMES.get(k, (k.lower(), k.lower()))[n != 1]}" for k, n in sorted(counts.items()) if n]
+    return " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
+
+
+def md(text):
+    """Escape text for st.markdown, so a stray * or _ in a note isn't read as formatting."""
+    return re.sub(r"([\\`*_\[\]<>#$~|])", r"\\\1", str(text or ""))
+
+
+def write_html(markup):
+    st.markdown(markup, unsafe_allow_html=True)
 
 
 def card(key):
-    """A white bordered card (styled through its st-key-card-* class)."""
+    """A white sheet (styled through its st-key-card-* class)."""
     return st.container(border=True, key=f"card-{key}")
 
 
-def initials(name):
-    parts = [p for p in (name or "").replace("Dr.", "").split() if p[:1].isalpha()]
-    return "".join(p[0] for p in parts[:2]).upper() or "?"
+def header(title, sub="", extra=""):
+    write_html(f'<h1 class="page-title">{html.escape(title)}</h1>'
+               + (f'<div class="page-sub">{html.escape(sub)}</div>' if sub else "") + extra + '<div class="page-end"></div>')
 
 
-def patient_meta(p):
+def sheet_title(title, sub=""):
+    write_html(f'<h2 class="sheet-title">{html.escape(title)}</h2>'
+               + (f'<div class="sheet-sub">{html.escape(sub)}</div>' if sub else ""))
+
+
+def picture(image, alt):
+    """Show a PIL image inside the page itself: Streamlit 1.58 fails to serve images with Starlette 1.10."""
+    image = image.copy()
+    image.thumbnail((1400, 2000))
+    data = io.BytesIO()
+    image.save(data, "JPEG", quality=82)
+    write_html(f'<img class="page-picture" alt="{html.escape(alt)}" '
+               f'src="data:image/jpeg;base64,{base64.b64encode(data.getvalue()).decode()}">')
+
+
+def patient_meta(p, phone=True):
     bits = [str(p["age"]) if p.get("age") is not None else None, {"M": "Male", "F": "Female"}.get(p.get("sex"), p.get("sex"))]
-    if p.get("phone"):
-        bits.append(p["phone"][:-5] + " •••••" if len(p["phone"]) > 6 else p["phone"])
-    return " · ".join(b for b in bits if b)
+    if phone and p.get("phone"):
+        bits.append(p["phone"][:-5] + "•••••" if len(p["phone"]) > 6 else p["phone"])
+    return ", ".join(b for b in bits if b)
 
 
 def tags(p):
-    chips = [f'<span class="chip">{html.escape(c.strip())}</span>' for c in (p.get("conditions") or "").split(",") if c.strip()]
-    chips += [f'<span class="chip warn">Allergy: {html.escape(a.strip())}</span>'
-              for a in (p.get("allergies") or "").split(",") if a.strip()]
-    return "".join(chips)
+    allergies = safety.allergy_list(p.get("allergies") or "")
+    chips = [f'<span class="tag allergy">Allergic to {html.escape(", ".join(allergies))}</span>'] if allergies else []
+    chips += [f'<span class="tag">{html.escape(c.strip())}</span>' for c in (p.get("conditions") or "").split(",") if c.strip()]
+    return f'<div class="tags">{"".join(chips)}</div>' if chips else ""
 
 
-def header(eyebrow, title, sub=""):
-    st.markdown(
-        f'<div class="eyebrow">{html.escape(eyebrow)}</div><div class="page-title">{html.escape(title)}</div>'
-        + (f'<div class="muted" style="margin-top:4px">{html.escape(sub)}</div>' if sub else ""),
-        unsafe_allow_html=True,
-    )
+def status_tag(consultation):
+    return ('<span class="tag approved">Approved</span>' if consultation["reviewed"]
+            else '<span class="tag draft">Draft</span>')
 
 
-def patient_banner(p, extra=""):
-    st.markdown(
-        f'<div class="row"><span class="avatar lg">{initials(p["name"])}</span><div class="grow">'
-        f'<div style="font-size:22px;font-weight:700;letter-spacing:-0.01em">{html.escape(p["name"])}</div>'
-        f'<div class="muted">{html.escape(patient_meta(p))}{html.escape(extra)}</div>'
-        f'<div style="margin-top:6px">{tags(p)}</div></div></div>',
-        unsafe_allow_html=True,
-    )
+def complaint(consultation):
+    return consultation["soap"]["chief_complaint"] if consultation["soap"] else "Note not written yet"
 
 
-def stats(items):
-    """items: [(label, value, sub)]"""
-    cells = "".join(
-        f'<div class="stat"><div class="label">{html.escape(a)}</div><div class="value">{html.escape(str(b))}</div>'
-        f'<div class="sub">{html.escape(c)}</div></div>' for a, b, c in items
-    )
-    st.markdown(f'<div class="stats">{cells}</div>', unsafe_allow_html=True)
+def draft_row(c):
+    with st.container(key=f"reg-d{c['id']}"):
+        a, b = st.columns([8, 1.15], vertical_alignment="center")
+        a.markdown(
+            f'<div class="reg draft-row"><div class="when num">{day(c["created_at"])}, {clock_time(c["created_at"])}</div>'
+            f'<div class="who">{html.escape(c["patient_name"])}<small>{html.escape(patient_meta(c))}</small></div>'
+            f'<div class="what">{html.escape(complaint(c))}</div></div>', unsafe_allow_html=True)
+        b.button("Review", key=f"d-{c['id']}", width="stretch", on_click=go, args=("review", c["id"]))
+
+
+def patient_row(p):
+    seen = {"": "No visits yet", "Today": "Seen today"}.get(day(p["last_visit"]), f"Seen {day(p['last_visit'])}")
+    count = f"<small>{p['consultations']} visit{'s' if p['consultations'] != 1 else ''}</small>" if p["consultations"] else ""
+    return (f'<div class="reg patient"><div class="who">{html.escape(p["name"])}<small>{html.escape(patient_meta(p))}</small></div>'
+            f'<div>{tags(p)}</div><div class="when seen num">{seen}{count}</div></div>')
 
 
 STEPS = [
-    ("transcription", "Transcribe", "Whisper, Hindi + English medical terms"),
-    ("diarization", "Who said what", "Find speakers, label Doctor and Patient"),
-    ("redaction", "Mask identifiers", "Hide names, phones and IDs from the AI"),
-    ("soap_note", "Write draft note", "SOAP note from the masked transcript"),
-    ("review", "You review and save", "Nothing is final until you approve it"),
+    ("transcription", "Write down the conversation", "Hindi, English or both"),
+    ("diarization", "Work out who said what", "Doctor, patient or attendant"),
+    ("redaction", "Hide personal details", "Names, phone numbers and IDs"),
+    ("soap_note", "Draft the note", "From the masked conversation only"),
+    ("review", "You check and approve", "Nothing is final until you do"),
 ]
 
 
@@ -176,153 +313,170 @@ def steps_html(done=None, active=None, times=None, details=None):
     rows = []
     for i, (key, title, detail) in enumerate(STEPS, 1):
         state = "done" if key in done else "active" if key == active else "pending"
-        mark = "✓" if state == "done" else str(i)
-        t = f"<span>{times[key]:.1f} s</span>" if key in times else ""
-        rows.append(f'<div class="step {state}"><div class="mark">{mark}</div><div style="flex-grow:1">'
-                    f'<div class="title">{title}{t}</div><div class="detail">{html.escape(details.get(key, detail))}</div>'
-                    f'</div></div>')
+        took = "" if key not in times else f"{times[key]:.0f} s" if times[key] >= 1 else "under 1 s"
+        rows.append(f'<div class="step {state}"><div class="mark">{"✓" if state == "done" else i}</div>'
+                    f'<div><div class="title">{title}</div><div class="detail">{html.escape(details.get(key, detail))}</div></div>'
+                    f'<div class="took num">{took}</div></div>')
     return "".join(rows)
 
 
 def transcript(utterances):
-    """utterances: objects or dicts with speaker/start/end/text."""
+    """utterances: dicts with speaker/start/text."""
     out = []
     for u in utterances:
-        get = u.get if isinstance(u, dict) else lambda k, u=u: getattr(u, k)
-        who = get("speaker")
-        kind = {"Doctor": "", "Patient": " patient"}.get(who, " other")
-        out.append(f'<div class="bubble{kind}"><span class="who">{html.escape(who)}</span>'
-                   f'<span class="t">{_clock(get("start"))}</span><div class="text">{html.escape(get("text"))}</div></div>')
-    st.markdown("".join(out), unsafe_allow_html=True)
+        kind = " patient" if u["speaker"] != "Doctor" else ""
+        out.append(f'<div class="turn{kind}"><div class="who">{html.escape(u["speaker"])}'
+                   f'<small class="num">{_clock(u["start"])}</small></div><p>{html.escape(u["text"])}</p></div>')
+    write_html("".join(out))
 
 
 def _clock(seconds):
     return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
 
 
-def time_ago(stamp):
+def recording_length(seconds):
+    seconds = seconds or 0
+    return f"{seconds / 60:.0f} minute recording" if seconds >= 90 else f"{seconds:.0f} second recording"
+
+
+def _parse(stamp):
     try:
-        then = datetime.fromisoformat(stamp)
-    except (TypeError, ValueError):
-        return stamp or ""
-    if then.date() == datetime.now().date():
-        return "today " + then.strftime("%H:%M")
-    return then.strftime("%d %b")
+        return datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return None
 
 
-def visit_time(stamp):
-    try:
-        return datetime.fromisoformat(stamp).strftime("%d %b %Y, %H:%M")
-    except (TypeError, ValueError):
-        return stamp or ""
-
-
-def month_year(stamp):
-    try:
-        return datetime.fromisoformat(stamp).strftime("%b %Y")
-    except (TypeError, ValueError):
+def day(stamp):
+    """'Today', '4 Dec', or '4 Dec 2025' for other years."""
+    then = _parse(stamp)
+    if then is None:
         return ""
+    if then.date() == date.today():
+        return "Today"
+    return f"{then.day} {then:%b}" + (f" {then.year}" if then.year != date.today().year else "")
+
+
+def clock_time(stamp):
+    then = _parse(stamp)
+    return f"{then:%H:%M}" if then else ""
+
+
+def visit_date(stamp):
+    """'2026-12-05 22:49:00' -> '5 Dec 2026'."""
+    then = _parse(stamp)
+    return f"{then.day} {then:%b %Y}" if then else str(stamp or "")[:10]
 
 
 # ---------- Note view ----------
-def soap_view(note):
-    n = note if isinstance(note, dict) else note.model_dump()
+def _facts(rows):
+    """rows: [(label, value or list)]; empty ones are left out."""
+    out = []
+    for label, value in rows:
+        values = value if isinstance(value, list) else [value]
+        values = [html.escape(str(v)) for v in values if v]
+        if values:
+            out.append(f'<dt>{label}</dt><dd>{"".join(f"<div>{v}</div>" for v in values)}</dd>')
+    return f'<dl class="facts">{"".join(out)}</dl>' if out else '<div class="soft">Nothing recorded.</div>'
+
+
+def med_line(m):
+    how = ", ".join(html.escape(x) for x in (m.get("frequency"), m.get("duration"), m.get("instructions")) if x)
+    return html.escape(export.med_title(m)), how
+
+
+def soap_view(n):
     s, o, a, p = n["subjective"], n["objective"], n["assessment"], n["plan"]
-    st.markdown(f'<div class="cc"><div class="eyebrow">Chief complaint</div><div>{html.escape(n["chief_complaint"])}</div></div>',
-                unsafe_allow_html=True)
-    st.markdown("**Subjective**")
-    st.markdown(s["history_of_present_illness"])
-    _bullets("Symptoms", s["symptoms"])
-    if s.get("duration"):
-        st.markdown(f"*Duration:* {s['duration']}")
-    _bullets("Past history", s["past_history"])
-    _bullets("Current medications", s["current_medications"])
-    _bullets("Allergies", s["allergies"])
-    st.markdown("**Objective**")
-    if not (o["vitals"] or o["examination_findings"]):
-        st.caption("Not recorded.")
-    _bullets("Vitals", o["vitals"])
-    _bullets("Examination", o["examination_findings"])
-    st.markdown("**Assessment**")
-    if not (a["provisional_diagnosis"] or a["differential_diagnosis"]):
-        st.caption("Not recorded.")
-    _bullets("Provisional diagnosis", a["provisional_diagnosis"])
-    _bullets("Differential diagnosis", a["differential_diagnosis"])
-    st.markdown("**Plan**")
-    if p["medications"]:
-        meds = pd.DataFrame(p["medications"], columns=MED_COLUMNS).fillna("")
-        st.dataframe(meds.rename(columns=str.title), hide_index=True, width="stretch")
-    _bullets("Investigations", p["investigations"])
-    _bullets("Advice", p["advice"])
-    if p.get("follow_up"):
-        st.markdown(f"*Follow-up:* {p['follow_up']}")
+    meds = "".join(f'<div class="med"><b>{title}</b>{f"<br><span>{how}</span>" if how else ""}</div>'
+                   for title, how in map(med_line, p["medications"]))
+    plan = _facts([("Investigations", p["investigations"]), ("Advice", p["advice"]), ("Follow-up", p["follow_up"])])
+    if meds:
+        meds = f'<dl class="facts" style="margin-bottom:8px"><dt>Medicines</dt><dd>{meds}</dd></dl>'
+        plan = "" if "<dl" not in plan else plan
+    write_html(
+        f'<div class="complaint">{html.escape(n["chief_complaint"])}</div>'
+        '<h3 class="soap">Subjective</h3>'
+        + _facts([("History", s["history_of_present_illness"]), ("Symptoms", s["symptoms"]), ("Duration", s["duration"]),
+                  ("Past history", s["past_history"]), ("Already taking", s["current_medications"]), ("Allergies", s["allergies"])])
+        + '<h3 class="soap">Objective</h3>' + _facts([("Vitals", o["vitals"]), ("Examination", o["examination_findings"])])
+        + '<h3 class="soap">Assessment</h3>'
+        + _facts([("Diagnosis", a["provisional_diagnosis"]), ("Other possibilities", a["differential_diagnosis"])])
+        + '<h3 class="soap">Plan</h3>' + meds + plan
+    )
 
 
-def _bullets(title, items):
-    if items:
-        st.markdown(f"*{title}:*\n" + "\n".join(f"- {x}" for x in items))
+def stamp(consultation):
+    write_html(f'<div style="text-align:right"><span class="stamp"><b>Approved</b>{visit_date(consultation["reviewed_at"])}<br>'
+               f'{html.escape(DOCTOR_NAME)}</span></div>')
 
 
-def rx_preview(note, patient, when):
-    n = note if isinstance(note, dict) else note.model_dump()
-    doctor = html.escape(DOCTOR_NAME + (f", {DOCTOR_DEGREE}" if DOCTOR_DEGREE else ""))
-    reg = f"Reg. no. {html.escape(DOCTOR_REG_NO)}" if DOCTOR_REG_NO else "Set DOCTOR_REG_NO in .env"
-    meds = "".join(
-        f'<div class="rx-med"><span><b>{html.escape(m["name"])}</b> {html.escape(m.get("dose") or "")}</span>'
-        f'<span>{html.escape(" · ".join(x for x in (m.get("frequency"), m.get("duration")) if x))}</span></div>'
-        for m in n["plan"]["medications"]
-    ) or '<div class="muted">No medicines prescribed.</div>'
-    dx = ", ".join(n["assessment"]["provisional_diagnosis"]) or "—"
-    advice = "<br>".join(html.escape(x) for x in n["plan"]["advice"])
-    follow = html.escape(n["plan"].get("follow_up") or "")
-    st.markdown(
-        f'<div class="rx"><div class="rx-head"><div><b>{doctor}</b>{reg}</div>'
-        f'<div style="text-align:right">{html.escape(str(when)[:10])}<br>{html.escape(patient["name"])}, '
-        f'{html.escape(patient_meta(patient))}</div></div>'
-        f'<div style="font-size:13px;margin-top:10px"><b>Dx:</b> {html.escape(dx)}</div>'
-        f'<div class="rx-symbol">Rx</div>{meds}'
-        + (f'<div style="font-size:13px;margin-top:10px"><b>Advice:</b><br>{advice}</div>' if advice else "")
-        + (f'<div style="font-size:13px;margin-top:6px"><b>Review:</b> {follow}</div>' if follow else "")
-        + '<div style="text-align:right;margin-top:24px;font-size:12px;color:#5E6E6A">Signature ________________</div></div>',
-        unsafe_allow_html=True,
+def rx_preview(n, patient, when):
+    """The prescription as it will print (same content as export.prescription_pdf)."""
+    esc = html.escape
+    degree = f'<span class="degree">{esc(DOCTOR_DEGREE)}</span>' if DOCTOR_DEGREE else ""
+    reg = f"Reg. no. {esc(DOCTOR_REG_NO)}" if DOCTOR_REG_NO else "Add DOCTOR_REG_NO in .env"
+    meds = "".join(f'<li><b>{title}</b>{f"<div>{how}</div>" if how else ""}</li>'
+                   for title, how in map(med_line, n["plan"]["medications"]))
+    meds = f'<ol class="rx-meds">{meds}</ol>' if meds else '<div class="soft">No medicines prescribed.</div>'
+    allergies = safety.allergy_list(patient.get("allergies") or "", n["subjective"]["allergies"])
+    who = f"<b>{esc(patient['name'])}</b>" + (f", {esc(patient_meta(patient, phone=False))}" if patient_meta(patient, phone=False) else "")
+    lines = [("C/o", n["chief_complaint"]), ("O/E", ", ".join(n["objective"]["vitals"])),
+             ("Dx", ", ".join(n["assessment"]["provisional_diagnosis"]))]
+    after = [("Investigations", ", ".join(n["plan"]["investigations"])), ("Advice", "<br>".join(map(esc, n["plan"]["advice"]))),
+             ("Review", n["plan"]["follow_up"])]
+    write_html(
+        f'<div class="rx"><div class="rx-head"><div><b>{esc(DOCTOR_NAME)}</b>{degree}{reg}</div>'
+        f'<div><b>{esc(CLINIC_NAME)}</b>{esc(CLINIC_ADDRESS)}</div></div>'
+        f'<div class="rx-patient"><div>{who}</div><div class="num">{visit_date(when)}</div></div>'
+        + (f'<div class="rx-allergy">Allergies: {esc(", ".join(allergies))}</div>' if allergies else "")
+        + '<div style="margin-top:10px">' + "".join(f"<div><b>{k}:</b> {esc(v)}</div>" for k, v in lines if v) + "</div>"
+        + f'<div class="rx-symbol">Rx</div>{meds}'
+        + "".join(f'<div class="rx-line"><b>{k}:</b> {v if k == "Advice" else esc(v)}</div>' for k, v in after if v)
+        + '<div class="rx-sign"><span>Signature</span></div></div>'
     )
 
 
 # ---------- Note editor ----------
-def note_editor(note, key, submit_label="Approve and save"):
+def note_editor(n, key, submit_label="Approve note"):
     """Editable form for the note. Returns the doctor's SOAPNote when submitted and valid, else None."""
-    n = note if isinstance(note, dict) else note.model_dump()
     s, o, a, p = n["subjective"], n["objective"], n["assessment"], n["plan"]
+
+    def section(title):
+        write_html(f'<h3 class="soap">{title}</h3>')
+
+    def lines(where, label, items):
+        return where.text_area(label, "\n".join(items), height="content", placeholder="One per line")
+
     with st.form(f"note-{key}", border=False):
         cc = st.text_input("Chief complaint", n["chief_complaint"])
-        st.markdown("**Subjective**")
-        hpi = st.text_area("History of present illness", s["history_of_present_illness"], height=100)
+        section("Subjective")
+        hpi = st.text_area("History of present illness", s["history_of_present_illness"], height="content")
         col1, col2 = st.columns(2)
-        symptoms = col1.text_area("Symptoms (one per line)", _lines(s["symptoms"]))
+        symptoms = lines(col1, "Symptoms", s["symptoms"])
         duration = col2.text_input("Duration", s.get("duration") or "")
-        past = col2.text_area("Past history", _lines(s["past_history"]), height=68)
+        col1, col2, col3 = st.columns(3)
+        allergies = lines(col1, "Allergies", s["allergies"])
+        current_meds = lines(col2, "Already taking", s["current_medications"])
+        past = lines(col3, "Past history", s["past_history"])
+        section("Objective")
         col1, col2 = st.columns(2)
-        current_meds = col1.text_area("Current medications", _lines(s["current_medications"]))
-        allergies = col2.text_area("Allergies", _lines(s["allergies"]))
-        st.markdown("**Objective**")
+        vitals = lines(col1, "Vitals", o["vitals"])
+        exam = lines(col2, "Examination", o["examination_findings"])
+        section("Assessment")
         col1, col2 = st.columns(2)
-        vitals = col1.text_area("Vitals", _lines(o["vitals"]))
-        exam = col2.text_area("Examination", _lines(o["examination_findings"]))
-        st.markdown("**Assessment**")
-        col1, col2 = st.columns(2)
-        diagnosis = col1.text_area("Provisional diagnosis", _lines(a["provisional_diagnosis"]))
-        differential = col2.text_area("Differential diagnosis", _lines(a["differential_diagnosis"]))
-        st.markdown("**Plan**")
+        diagnosis = lines(col1, "Diagnosis", a["provisional_diagnosis"])
+        differential = lines(col2, "Other possibilities", a["differential_diagnosis"])
+        section("Plan")
         meds = st.data_editor(
             pd.DataFrame(p["medications"] or [], columns=MED_COLUMNS).fillna(""),
             num_rows="dynamic", hide_index=True, width="stretch", key=f"meds-{key}",
-            column_config={c: st.column_config.TextColumn(c.title()) for c in MED_COLUMNS},
+            column_config={c: st.column_config.TextColumn("Medicine" if c == "name" else c.title(),
+                                                          width="medium" if c == "name" else "small") for c in MED_COLUMNS},
         )
         col1, col2 = st.columns(2)
-        investigations = col1.text_area("Investigations", _lines(p["investigations"]))
-        advice = col2.text_area("Advice", _lines(p["advice"]))
+        investigations = lines(col1, "Investigations", p["investigations"])
+        advice = lines(col2, "Advice", p["advice"])
         follow_up = st.text_input("Follow-up", p.get("follow_up") or "")
-        submitted = st.form_submit_button(submit_label, type="primary")
+        submitted = st.form_submit_button(submit_label, type="primary", icon=":material/check:")
 
     if not submitted:
         return None
@@ -342,10 +496,6 @@ def note_editor(note, key, submit_label="Approve and save"):
         return None
 
 
-def _lines(items):
-    return "\n".join(items)
-
-
 def _list(text):
     return [line.strip(" -•\t") for line in text.splitlines() if line.strip(" -•\t")]
 
@@ -360,19 +510,14 @@ def _meds(df):
 
 
 # ---------- Downloads ----------
-def _date(when):
-    return when.strftime("%d %b %Y") if isinstance(when, datetime) else str(when)[:10]
-
-
-def pdf_button(note, patient, when, reviewed, key, label="Download note (PDF)"):
-    visit = _date(when)
-    st.download_button(label, export.note_pdf(note, patient, visit, reviewed),
-                       file_name=f"note_{patient['name'].replace(' ', '_')}_{visit.replace(' ', '')}.pdf",
-                       mime="application/pdf", key=f"pdf-{key}", width="stretch")
-
-
-def rx_button(note, patient, when, reviewed, key, label="Prescription (PDF)"):
-    visit = _date(when)
-    st.download_button(label, export.prescription_pdf(note, patient, visit, reviewed),
-                       file_name=f"rx_{patient['name'].replace(' ', '_')}_{visit.replace(' ', '')}.pdf",
-                       mime="application/pdf", key=f"rx-{key}", width="stretch")
+def pdf_buttons(consultation, patient):
+    """Note and prescription PDFs. Until the note is approved they carry a DRAFT mark."""
+    note, visit = consultation["soap"], visit_date(consultation["created_at"])
+    reviewed = bool(consultation["reviewed"])
+    who = re.sub(r"[^\w-]+", "_", patient["name"]).strip("_") or "patient"
+    stamp_ = visit.replace(" ", "")
+    col1, col2 = st.columns(2)
+    col1.download_button("Note PDF", export.note_pdf(note, patient, visit, reviewed), icon=":material/download:",
+                         file_name=f"note_{who}_{stamp_}.pdf", mime="application/pdf", key="pdf-note", width="stretch")
+    col2.download_button("Prescription PDF", export.prescription_pdf(note, patient, visit, reviewed), icon=":material/download:",
+                         file_name=f"prescription_{who}_{stamp_}.pdf", mime="application/pdf", key="pdf-rx", width="stretch")

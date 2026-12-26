@@ -5,9 +5,9 @@ import shared
 from app.core.logging import read_latencies
 from app.services import llm
 
-shared.sidebar()
+shared.header("System", "Timings and AI calls, for development.")
 
-shared.section("Stage latency")
+shared.sheet_title("Time per stage (seconds)")
 latencies = read_latencies()
 if latencies:
     df = pd.DataFrame(latencies)
@@ -16,7 +16,7 @@ if latencies:
 else:
     st.caption("No timings yet. Process a consultation first.")
 
-shared.section("LLM calls (latest first)")
+shared.sheet_title("LLM calls, latest first")
 trace = llm.read_trace(limit=100)
 if trace:
     df = pd.DataFrame(trace)

@@ -1,5 +1,5 @@
 import html
-from datetime import datetime
+from datetime import date, datetime
 
 import streamlit as st
 
@@ -9,66 +9,83 @@ from app.db import repository
 
 now = datetime.now()
 greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 17 else "Good evening"
+stats = repository.dashboard_stats()
+today = repository.todays_consultations()
+earlier = [c for c in repository.list_drafts(limit=50) if c["created_at"][:10] < date.today().isoformat()]
 
-col1, col2 = st.columns([3, 1], vertical_alignment="bottom")
+
+def summary():
+    n = stats["to_review"]
+    if n:
+        return f"{'One note is' if n == 1 else f'{n} notes are'} waiting for your approval."
+    return "Every note is approved." if today else "No visits recorded yet today."
+
+
+col1, col2 = st.columns([4, 1.3], vertical_alignment="center")
 with col1:
-    shared.header(now.strftime("%A, %d %B"), f"{greeting}, {DOCTOR_NAME}")
-if col2.button("Start consultation", type="primary", icon=":material/mic:", width="stretch"):
-    st.switch_page(shared.PAGES["consultation"])
+    shared.header(f"{greeting}, {DOCTOR_NAME}", f"{now:%A}, {now.day} {now:%B}. {summary()}")
+col2.button("New consultation", type="primary", icon=":material/mic:", width="stretch", on_click=shared.go,
+            args=("consultation",))
 
-s = repository.dashboard_stats()
-shared.stats([
-    ("Visits today", s["visits_today"], "recorded with CliniScan"),
-    ("Notes to review", s["to_review"], "drafts waiting for you"),
-    ("Avg. time to note", f"{s['avg_note_seconds']:.0f} s" if s["avg_note_seconds"] else "—", "from audio to draft, today"),
-    ("Identifiers masked", s["masked_today"], "today, before any AI call"),
-])
+# ---------- First run: say what to do ----------
+if not repository.has_consultations():
+    demo = " A demo recording is included if you just want to look around." if shared.DEMO_CLIP.exists() else ""
+    with shared.card("guide"):
+        shared.sheet_title("Your first consultation")
+        shared.write_html(
+            '<div class="guide">'
+            '<div><div class="n">1</div><b>Add a patient</b><span>Name, age and any allergies you know of.</span></div>'
+            '<div><div class="n">2</div><b>Record the visit</b><span>Talk as usual, or upload a file.' + demo + '</span></div>'
+            '<div><div class="n">3</div><b>Check and approve</b><span>Correct the draft note, approve it, then print the '
+            'prescription.</span></div></div>')
+        if st.button("Add a patient", icon=":material/person_add:"):
+            shared.add_patient(then="consultation")
 
-left, right = st.columns([3, 2], gap="medium")
-with left, shared.card("review"):
-    st.markdown('<p class="card-title">Waiting for your review</p>', unsafe_allow_html=True)
-    drafts = repository.list_drafts(limit=6)
-    if not drafts:
-        st.caption("All caught up. New consultations show up here until you approve them.")
-    for c in drafts:
-        complaint = c["soap"]["chief_complaint"] if c["soap"] else "Note could not be written"
-        meta = " · ".join(str(x) for x in (c["age"], c["sex"]) if x)
-        a, b = st.columns([5, 1.3], vertical_alignment="center")
-        a.markdown(
-            f'<div class="row"><span class="avatar">{shared.initials(c["patient_name"])}</span><div class="grow">'
-            f'<div class="name">{html.escape(c["patient_name"])} <span class="meta">· {meta} · {shared.time_ago(c["created_at"])}</span></div>'
-            f'<div class="line">{html.escape(complaint)}</div></div></div>',
-            unsafe_allow_html=True,
-        )
-        if b.button("Review", key=f"rev-{c['id']}", width="stretch"):
-            st.session_state["review_id"] = c["id"]
-            st.switch_page(shared.PAGES["review"])
+# ---------- Today's register ----------
+if today or repository.has_consultations():
+    with shared.card("today"):
+        shared.sheet_title("Today's visits")
+        if not today:
+            st.caption("No visits yet today. They are listed here in the order patients were seen.")
+        else:
+            with st.container(key="regbox-today"):
+                a, b = st.columns([8, 1.15], vertical_alignment="center")
+                a.markdown('<div class="reg visit reg-head"><div class="no">No.</div><div>Time</div><div>Patient</div>'
+                           '<div>Complaint</div><div>Note</div></div>', unsafe_allow_html=True)
+                for number, c in enumerate(today, 1):
+                    with st.container(key=f"reg-t{c['id']}"):
+                        a, b = st.columns([8, 1.15], vertical_alignment="center")
+                        a.markdown(
+                            f'<div class="reg visit"><div class="no num">{number}</div>'
+                            f'<div class="when num">{shared.clock_time(c["created_at"])}</div>'
+                            f'<div class="who">{html.escape(c["patient_name"])}<small>{html.escape(shared.patient_meta(c))}</small></div>'
+                            f'<div class="what">{html.escape(shared.complaint(c))}</div><div>{shared.status_tag(c)}</div></div>',
+                            unsafe_allow_html=True)
+                        b.button("Open" if c["reviewed"] else "Review", key=f"t-{c['id']}", width="stretch",
+                                 on_click=shared.go, args=("review", c["id"]))
+            facts = []
+            if stats["avg_note_seconds"]:
+                facts.append(f"Notes took {stats['avg_note_seconds']:.0f} seconds on average from recording to draft.")
+            if stats["masked_today"]:
+                facts.append(f"{stats['masked_today']} personal details were hidden from the AI.")
+            st.caption(" ".join(facts))
 
-with right, shared.card("today"):
-    st.markdown('<p class="card-title">Today</p>', unsafe_allow_html=True)
-    today = repository.todays_consultations()
-    if not today:
-        st.caption("No consultations yet today.")
-    items = []
-    for c in today:
-        dot, status = ("#0B6B5C", "Note approved") if c["reviewed"] else ("#D9692F", "Draft ready")
-        items.append(f'<div class="timeline-item"><div class="time">{c["created_at"][11:16]}</div>'
-                     f'<div class="dot" style="background:{dot}"></div><div><div style="font-size:14px;font-weight:500">'
-                     f'{html.escape(c["patient_name"])}</div><div class="muted" style="font-size:12px">{status}</div></div></div>')
-    st.markdown("".join(items), unsafe_allow_html=True)
+# ---------- Older drafts ----------
+if earlier:
+    with shared.card("earlier"):
+        shared.sheet_title("Still waiting from earlier days")
+        with st.container(key="regbox-earlier"):
+            for c in earlier[:8]:
+                shared.draft_row(c)
 
-st.markdown('<p class="card-title" style="margin-top:12px">Recent patients</p>', unsafe_allow_html=True)
-recent = repository.list_patients()[:4]
-if not recent:
-    st.caption("No patients yet.")
-cols = st.columns(4)
-for col, p in zip(cols, recent, strict=False):
-    with col, shared.card(f"recent-{p['id']}"):
-        last = shared.time_ago(p["last_visit"]) if p["last_visit"] else "no visits yet"
-        st.markdown(f'<div class="name" style="font-weight:600">{html.escape(p["name"])}</div>'
-                    f'<div class="muted">{html.escape(shared.patient_meta(p) or "—")}</div>'
-                    f'<div class="muted" style="font-size:12px;margin-top:6px">Last visit {last}</div>',
-                    unsafe_allow_html=True)
-        if st.button("Open", key=f"open-{p['id']}", width="stretch"):
-            st.session_state["patient_id"] = p["id"]
-            st.switch_page(shared.PAGES["patients"])
+# ---------- Recent patients ----------
+recent = repository.list_patients()[:5]
+if recent and repository.has_consultations():
+    with shared.card("recent"):
+        shared.sheet_title("Recent patients")
+        with st.container(key="regbox-recent"):
+            for p in recent:
+                with st.container(key=f"reg-p{p['id']}"):
+                    a, b = st.columns([8, 1.15], vertical_alignment="center")
+                    a.markdown(shared.patient_row(p), unsafe_allow_html=True)
+                    b.button("Open", key=f"p-{p['id']}", width="stretch", on_click=shared.go, args=("patients", p["id"]))

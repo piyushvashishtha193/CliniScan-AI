@@ -1,5 +1,5 @@
 import hashlib
-import html
+import logging
 import os
 import tempfile
 import time
@@ -7,135 +7,148 @@ import time
 import streamlit as st
 
 import shared
+from app.api.models import models
 from app.db import repository
-from app.services import pipeline
+from app.services import llm, pipeline
 
-settings = shared.settings()
-patient = shared.current_patient()
+
+class DemoAudio:
+    """Looks like an uploaded file, so the demo clip goes through the same path."""
+
+    def __init__(self, path):
+        self.name, self._bytes = path.name, path.read_bytes()
+
+    def getvalue(self):
+        return self._bytes
+
+
+models.warm_up()  # in the background, while the doctor picks the patient and talks
+patient = shared.open_patient("patient_id")
 
 # ---------- Choose the patient first ----------
 if not patient:
-    shared.header("New consultation", "Who is the patient?")
+    shared.header("New consultation", "Choose the patient before you record, so the visit goes into the right record.")
     with shared.card("pick"):
-        patients = repository.list_patients()
-        col1, col2 = st.columns([3, 1], vertical_alignment="bottom")
-        pick = col1.selectbox("Patient", [p["id"] for p in patients], index=None, placeholder="Search by name",
-                              format_func=lambda i: next(f"{p['name']} · {shared.patient_meta(p)}" for p in patients if p["id"] == i))
-        if col2.button("Continue", type="primary", disabled=pick is None, width="stretch"):
-            st.session_state["patient_id"] = pick
-            st.rerun()
-        if st.button("Add a new patient", icon=":material/person_add:"):
-            st.session_state["open_add_patient"] = True
-            st.switch_page(shared.PAGES["patients"])
+        patients = {p["id"]: p for p in repository.list_patients()}
+        if patients:
+            col1, col2 = st.columns([4, 1], vertical_alignment="bottom")
+            pick = col1.selectbox("Patient", list(patients), index=None, placeholder="Search by name",
+                                  format_func=lambda i: ", ".join(x for x in (patients[i]["name"], shared.patient_meta(patients[i])) if x))
+            col2.button("Continue", type="primary", disabled=pick is None, width="stretch", on_click=shared.go,
+                        args=("consultation", pick))
+        else:
+            shared.sheet_title("No patients yet", "Add the first one to start.")
+        if st.button("Add a new patient", icon=":material/person_add:", type="tertiary" if patients else "primary"):
+            shared.add_patient(then="consultation")
     st.stop()
 
-# ---------- Patient + settings ----------
-with shared.card("patient"):
-    col1, col2 = st.columns([5, 1], vertical_alignment="center")
-    with col1:
-        shared.patient_banner(patient)
-    if col2.button("Change", width="stretch"):
-        st.session_state.pop("patient_id")
-        st.rerun()
-    shared.settings_controls()
-settings = shared.settings()
+# ---------- Patient and settings ----------
+col1, col2 = st.columns([5, 1.2], vertical_alignment="center")
+with col1:
+    shared.header(patient["name"], shared.patient_meta(patient), f'<div class="head-tags">{shared.tags(patient)}</div>')
+col2.button("Change patient", width="stretch", on_click=shared.close, args=("consultation",))
 
-model = shared.whisper_model()
-diarizer, diarization_error = shared.diarization_pipeline()
-analyzer = shared.phi_analyzer()
-
-left, right = st.columns([3, 2], gap="medium")
+left, right = st.columns([7, 5], gap="medium")
 with left, shared.card("record"):
-    st.markdown('<p class="card-title">Record the consultation</p>', unsafe_allow_html=True)
-    st.caption("Speak normally with the patient. Mixing Hindi and English is fine. Audio is deleted once the note is written.")
-    intake = st.session_state.setdefault("intake", 0)
-    tab_record, tab_upload = st.tabs(["Record", "Upload audio"])
-    audio = None
+    shared.sheet_title("Record the visit", "Talk as you normally would. The recording is deleted once the note is written.")
+    shared.settings_controls()
+    settings = shared.settings()
+    intake = st.session_state.setdefault("intake", 0)  # a new number clears the recorder after each visit
+    tab_record, tab_upload = st.tabs(["Record", "Upload a file"])
     with tab_record:
-        recorded = st.audio_input("Record", key=f"rec-{intake}", label_visibility="collapsed")
-        audio = recorded or audio
+        audio = st.audio_input("Record", key=f"rec-{intake}", label_visibility="collapsed")
     with tab_upload:
-        uploaded = st.file_uploader("Audio file", type=["wav", "mp3", "m4a"], key=f"up-{intake}",
+        uploaded = st.file_uploader("Audio file", type=["wav", "mp3", "m4a", "ogg", "webm"], key=f"up-{intake}",
                                     label_visibility="collapsed")
         audio = uploaded or audio
-    if diarization_error:
-        st.warning("Speaker labels are off: the diarization model isn't available (see the README for the "
-                   "Hugging Face setup). Everything else works.", icon=":material/info:")
+        if shared.DEMO_CLIP.exists():
+            if st.button("Use the demo recording", icon=":material/play_circle:", key=f"demo-{intake}"):
+                st.session_state["use_demo"] = intake
+            st.caption("A 75 second mock consultation in English, from PriMock57 (CC BY 4.0).")
+        if st.session_state.get("use_demo") == intake and audio is None:
+            audio = DemoAudio(shared.DEMO_CLIP)
 
 with right, shared.card("steps"):
-    st.markdown('<p class="card-title">After you stop</p>', unsafe_allow_html=True)
+    shared.sheet_title("What happens next")
     steps_box = st.empty()
     steps_box.markdown(shared.steps_html(), unsafe_allow_html=True)
+
+problem = llm.problem(settings["provider"])
+if problem:
+    st.warning(f"{problem} You can still record: the conversation is saved, and the note can be written later.",
+               icon=":material/info:")
+if models.diarizer_error:
+    st.warning("Doctor and patient can't be told apart right now, because the speaker model didn't load. The README has the "
+               "Hugging Face setup. Everything else works.", icon=":material/info:")
 
 if audio is None:
     st.stop()
 
+# The demo clip is English: transcribing it as Hindi would translate it.
+language = "en" if isinstance(audio, DemoAudio) else settings["language"]
 audio_bytes = audio.getvalue()
-key = "|".join([hashlib.sha256(audio_bytes).hexdigest()[:16], str(settings["language"]), settings["provider"],
-                str(patient["id"])])
+key = "|".join([hashlib.sha256(audio_bytes).hexdigest()[:16], str(language), settings["provider"], str(patient["id"])])
 processed = st.session_state.setdefault("processed", {})
-if key in processed:
-    st.success("This recording is already processed.")
-    if st.button("Open the note", type="primary"):
-        st.session_state["review_id"] = processed[key]
-        st.switch_page(shared.PAGES["review"])
+failed = st.session_state.setdefault("failed", {})
+
+if key in processed and repository.get_consultation(processed[key]):
+    st.success("This recording is already in the patient's record.")
+    st.button("Open the note", type="primary", on_click=shared.go, args=("review", processed[key]))
+    st.stop()
+
+if key in failed:  # wait for the doctor, instead of trying again on every click
+    st.error(f"Couldn't process this recording: {failed[key]}", icon=":material/error:")
+    st.caption("Check that the file plays, or try a WAV or MP3 file.")
+    st.button("Try again", type="primary", on_click=failed.pop, args=(key, None))
     st.stop()
 
 # ---------- Run the pipeline, showing each step ----------
-progress = {"done": set(), "times": {}, "details": {}, "active": None, "t0": time.perf_counter()}
-STEP_OF = {"transcription": "transcription", "diarization": "diarization", "roles": "diarization",
-           "redaction": "redaction", "soap_note": "soap_note", "review": "review"}
+progress = {"done": set(), "times": {}, "active": None, "t0": time.perf_counter()}
 
 
 def on_stage(name):
-    step = STEP_OF.get(name)
-    if step is None or step == progress["active"]:
+    step = "diarization" if name == "roles" else name
+    if step == progress["active"] or step not in {k for k, *_ in shared.STEPS}:
         return
-    now = time.perf_counter()
-    if progress["active"]:
-        prev = progress["active"]
-        progress["done"].add(prev)
-        progress["times"][prev] = progress["times"].get(prev, 0) + now - progress["t0"]
+    now, previous = time.perf_counter(), progress["active"]
+    if previous:
+        progress["done"].add(previous)
+        progress["times"][previous] = progress["times"].get(previous, 0) + now - progress["t0"]
+    progress["done"].discard(step)
     progress["active"], progress["t0"] = step, now
-    steps_box.markdown(shared.steps_html(progress["done"], step, progress["times"], progress["details"]),
-                       unsafe_allow_html=True)
+    steps_box.markdown(shared.steps_html(progress["done"], step, progress["times"]), unsafe_allow_html=True)
 
 
-suffix = os.path.splitext(getattr(audio, "name", "") or "")[1] or ".wav"
+notice = st.info("Writing the note. Keep this page open until the note appears." if models.ready else
+                 "Getting the speech models ready. This takes a little longer the first time. Keep this page open.",
+                 icon=":material/hourglass_top:")
+suffix = os.path.splitext(audio.name or "")[1] or ".wav"
 with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
     f.write(audio_bytes)
     path = f.name
-start = time.perf_counter()
 try:
-    result = pipeline.process_audio(
-        path, model, diarizer, language=settings["language"], analyzer=analyzer, provider=settings["provider"],
-        known_names=[patient["name"]], on_stage=on_stage,
+    whisper, diarizer, analyzer = models.whisper, models.diarizer, models.analyzer
+    notice.info("Writing the note. Keep this page open until the note appears.", icon=":material/hourglass_top:")
+    start = progress["t0"] = time.perf_counter()
+    result = pipeline.run_consultation(
+        path, whisper, diarizer, language=language, analyzer=analyzer, provider=settings["provider"],
+        patient_name=patient["name"], on_stage=on_stage,
     )
+    if not result.utterances:
+        raise ValueError("no speech was heard in it")
+except Exception as e:  # unreadable audio, out of memory, ...
+    logging.getLogger("cliniscan.ui").exception("Processing failed.")
+    failed[key] = str(e)
+    st.rerun()
 finally:
     os.remove(path)
 
-if not result.utterances:
-    steps_box.markdown(shared.steps_html(), unsafe_allow_html=True)
-    st.warning("No speech detected in this recording. Try again closer to the microphone.")
-    st.stop()
-
-progress["details"]["redaction"] = f"Hidden from the AI: {shared.masked_summary(result.redaction.counts)}"
-if result.speaker_count:
-    progress["details"]["diarization"] = f"{result.speaker_count} speakers, Doctor and Patient labelled"
-on_stage("soap_note")
-pipeline.generate_note(result, provider=settings["provider"])
-on_stage("review")
-
 consultation_id = repository.save_consultation(
-    patient["id"], result, language=settings["language"], llm_provider=settings["provider"],
+    patient["id"], result, language=language, llm_provider=settings["provider"],
     note_seconds=time.perf_counter() - start,
 )
 processed[key] = consultation_id
-st.session_state["review_id"] = consultation_id
 st.session_state["intake"] += 1
-if result.note_error:
-    st.error(f"The transcript is saved, but the note couldn't be written: {html.escape(result.note_error)}")
-    if st.button("Open the visit", type="primary"):
-        st.switch_page(shared.PAGES["review"])
-    st.stop()
-st.switch_page(shared.PAGES["review"])
+shared.close("consultation")  # the next visit starts by choosing a patient again
+shared.go("review", consultation_id)
+st.rerun()
