@@ -23,7 +23,7 @@ class RunNow:
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "api.db"))
-    monkeypatch.setattr(rag, "INDEX_DIR", str(tmp_path / "idx"))
+    monkeypatch.setattr(database, "INDEX_DIR", str(tmp_path / "idx"))
     monkeypatch.setattr(jobs, "_executor", RunNow())
     whisper = FakeModel([
         fake_segment(0.0, 1.5, "Kya hua?", [(0.0, 0.7, " Kya"), (0.7, 1.5, " hua?")]),
@@ -45,7 +45,7 @@ def client(tmp_path, monkeypatch):
                            "objective": {}, "assessment": {}, "plan": {}})
 
     monkeypatch.setattr(llm, "generate", fake_llm)
-    monkeypatch.setattr(rag, "extract_pages", lambda path: REPORT_A)
+    monkeypatch.setattr(rag, "read_report", lambda path: REPORT_A)
     with TestClient(main.app) as c:
         yield c
 
@@ -71,7 +71,7 @@ def test_consultation_flow(client):
 
 def test_report_upload_and_question(client):
     patient = client.post("/patients", json={"name": "Ramesh Sharma"}).json()
-    r = client.post(f"/patients/{patient['id']}/reports", files={"pdf": ("lab.pdf", b"%PDF", "application/pdf")})
+    r = client.post(f"/patients/{patient['id']}/reports", files={"report": ("lab.pdf", b"%PDF", "application/pdf")})
     assert r.status_code == 201 and r.json()["chunks"] >= 1
 
     answer = client.post(f"/patients/{patient['id']}/ask", json={"question": "HbA1c kitna hai?"}).json()
@@ -125,7 +125,7 @@ def test_review_pdf_edit_and_delete(client):
 
     assert client.patch(f"/patients/{patient['id']}", json={"name": "Ramesh K Sharma", "age": 46}).json()["age"] == 46
 
-    report = client.post(f"/patients/{patient['id']}/reports", files={"pdf": ("lab.pdf", b"%PDF", "application/pdf")}).json()
+    report = client.post(f"/patients/{patient['id']}/reports", files={"report": ("lab.pdf", b"%PDF", "application/pdf")}).json()
     assert client.delete(f"/patients/{patient['id']}/reports/{report['report_id']}").status_code == 204
     assert client.delete(f"/consultations/{cid}").status_code == 204
     assert client.get(f"/consultations/{cid}").status_code == 404
@@ -147,6 +147,58 @@ def test_prescription_and_patient_summary(client, monkeypatch):
     assert rx.status_code == 200 and rx.content.startswith(b"%PDF")
 
     monkeypatch.setattr(notes, "generate_patient_summary", lambda *a, **k: "Aaram kijiye.")
+    # Instructions are only written from an approved note
+    assert client.post(f"/consultations/{cid}/patient-summary", json={"language": "hinglish"}).status_code == 409
+    client.put(f"/consultations/{cid}/note", json=c["soap"])
     out = client.post(f"/consultations/{cid}/patient-summary", json={"language": "hinglish"}).json()
     assert out["patient_summary"] == "Aaram kijiye."
     assert client.post(f"/consultations/{cid}/patient-summary", json={"language": "tamil"}).status_code == 422
+
+    # Saving the same note keeps them; changing the note clears them
+    client.put(f"/consultations/{cid}/note", json=c["soap"])
+    assert client.get(f"/consultations/{cid}").json()["patient_summary"] == "Aaram kijiye."
+    changed = {**c["soap"], "chief_complaint": "Changed"}
+    assert client.put(f"/consultations/{cid}/note", json=changed).json()["patient_summary"] is None
+
+
+def test_api_key(client, monkeypatch):
+    from app.api import main
+
+    monkeypatch.setattr(main, "API_KEY", "secret")
+    assert client.get("/health").status_code == 200
+    assert client.get("/patients").status_code == 401
+    assert client.get("/patients", headers={"X-API-Key": "secret"}).status_code == 200
+
+
+def test_ask_after_all_reports_deleted(client, monkeypatch, tmp_path):
+    from app.services import rag
+
+    class Embedder:
+        def encode(self, texts):
+            import numpy as np
+            return np.ones((len(texts), 4), dtype="float32") / 2
+
+    monkeypatch.setattr(main_models(), "_embedder", Embedder())
+    patient = client.post("/patients", json={"name": "Asha Verma"}).json()
+    monkeypatch.setattr(rag, "read_report", lambda path: [rag.Page(1, "Haemoglobin 11.2 g/dL")])
+    report = client.post(f"/patients/{patient['id']}/reports", files={"report": ("r.pdf", b"%PDF", "application/pdf")}).json()
+    client.delete(f"/patients/{patient['id']}/reports/{report['report_id']}")
+    r = client.post(f"/patients/{patient['id']}/ask", json={"question": "Hb?"})
+    assert r.status_code == 200 and r.json()["answer"].startswith("No reports")
+
+
+def main_models():
+    from app.api.models import models
+    return models
+
+
+def test_approving_through_the_api_checks_and_records_allergies(client):
+    patient = client.post("/patients", json={"name": "Asha Verma", "allergies": "Penicillin"}).json()
+    r = client.post("/consultations", data={"patient_id": patient["id"]}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    cid = client.get(r.json()["status_url"]).json()["consultation_id"]
+    note = client.get(f"/consultations/{cid}").json()["soap"]
+    note["plan"]["medications"] = [{"name": "Augmentin 625"}]
+    note["subjective"]["allergies"] = ["Sulfa drugs"]
+    out = client.put(f"/consultations/{cid}/note", json=note).json()
+    assert out["allergy_warnings"] == ["Augmentin 625: patient is allergic to Penicillin (penicillin group)"]
+    assert client.get(f"/patients/{patient['id']}").json()["allergies"] == "Penicillin, Sulfa drugs"

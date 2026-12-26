@@ -8,6 +8,9 @@ Self-recorded Hinglish clips (clip.wav + clip.txt with the exact Roman Hinglish
 reference transcript, side by side in one folder):
     python -m eval.run_eval hinglish --data data/hinglish
 
+Lab report Q&A (made-up reports, some as poor scans, 30 questions):
+    python -m eval.run_eval rag
+
 Only numbers produced by this script go into the README.
 """
 
@@ -20,7 +23,7 @@ from pathlib import Path
 
 from app.core.logging import setup_logging
 from app.services import diarization, notes, pipeline, redaction, transcription
-from eval import metrics, primock
+from eval import metrics, primock, rag_eval
 from eval.judge import judge_note
 
 RESULTS_DIR = Path("eval/results")
@@ -161,6 +164,34 @@ def markdown_table(summary):
 PERCENT = {"wer", "der", "role_accuracy", "faithfulness", "key_point_recall"}
 
 
+# ---------- Lab report Q&A ----------
+def run_rag(args):
+    from app.services import rag
+
+    provider = None if args.retrieval_only else args.provider
+    with tempfile.TemporaryDirectory() as tmp:
+        rows, (values, exact, total) = rag_eval.run(rag.Embedder(), provider, tmp, redaction.load_analyzer())
+
+    def share(name, only=lambda r: True):
+        picked = [r[name] for r in rows if name in r and only(r)]
+        return f"{sum(picked)} of {len(picked)}" if picked else "not run"
+
+    absent = rag_eval.NOT_FOUND
+    table = [
+        ("Scanned rows where the value was read correctly", f"{values} of {total}"),
+        ("Scanned rows read perfectly, with unit and range", f"{exact} of {total}"),
+        ("Answer is in the retrieved excerpts", share("retrieved")),
+        ("Answered correctly", share("correct", lambda r: r["expected"] != absent)),
+        ("Cited the excerpt with the value", share("cited")),
+        ('Said "not found" when it isn\'t in the reports', share("correct", lambda r: r["expected"] == absent)),
+    ]
+    save("rag", {"dataset": "Lab report Q&A", "questions": len(rows), "llm": provider or "none, retrieval only",
+                 **dict(table)}, rows)
+    for r in rows:
+        if r.get("correct") is False or r.get("retrieved") is False:
+            print(f"  check: {r['question']} | expected {r['expected']} | {r.get('answer', '')}")
+
+
 def write_section(name, body):
     """Replace this dataset's block in docs/EVALUATION.md (between marker comments)."""
     start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
@@ -190,6 +221,11 @@ def main():
     h = sub.add_parser("hinglish", help="WER/CER with and without the medical prompt on your own clips")
     h.add_argument("--data", default="data/hinglish")
     h.set_defaults(func=run_hinglish)
+
+    r = sub.add_parser("rag", help="OCR, retrieval and answers on made-up lab reports")
+    r.add_argument("--provider", default="gemini")
+    r.add_argument("--retrieval-only", action="store_true", help="skip the LLM (OCR and search only)")
+    r.set_defaults(func=run_rag)
 
     args = parser.parse_args()
     setup_logging()

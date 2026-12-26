@@ -8,5 +8,9 @@ fastapi==0.165.0
 python-multipart==0.0.34
 jiwer==4.0.0
 fpdf2==2.9.0
+pdfplumber==0.11.9
+rapidocr==3.10.1  # small enough to test real OCR in CI
+onnxruntime>=1.27,<2
+streamlit==1.58.0  # tests/test_ui.py opens every page
 pytest==9.2.0
 ruff==0.15.*

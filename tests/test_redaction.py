@@ -49,3 +49,35 @@ def test_self_introduction_and_greetings():
     out = r.redact_many(["Namaste, bataiye.", "Sunita ji ko bukhar hai, main inki beti Pooja hoon.", "Main theek hoon."])
     assert out == ["Namaste, bataiye.", "<PERSON_1> ji ko bukhar hai, main inki beti <PERSON_2> hoon.", "Main theek hoon."]
     assert r.mapping == {"<PERSON_1>": "Sunita Verma", "<PERSON_2>": "Pooja"}
+
+
+def test_name_part_that_is_a_hindi_word_stays():
+    from app.services.redaction import Redactor
+
+    r = Redactor(known_names=["Mohan Lal"])
+    out = r.redact_many(["Mohan ji, aankh kab se lal hai?", "Lal ji aaye the"])
+    assert out == ["<PERSON_1> ji, aankh kab se lal hai?", "<PERSON_1> ji aaye the"]
+
+
+def test_devanagari_names_and_digits():
+    from app.services.redaction import Redactor
+
+    r = Redactor()
+    out = r.redact_many(["मेरा नाम सुनीता शर्मा है, फ़ोन ९८२९० ४५१२७", "सुनीता जी, कब से?", "मैं इनकी बेटी पूजा हूँ"])
+    assert out == ["मेरा नाम <PERSON_1> है, फ़ोन <PHONE_1>", "<PERSON_1> जी, कब से?", "मैं इनकी बेटी <PERSON_2> हूँ"]
+
+
+def test_lower_case_name_after_naam():
+    from app.services.redaction import Redactor
+
+    r = Redactor()
+    assert r.redact_many(["mera naam sunita sharma hai", "sunita ji", "mera naam kya hai"]) == [
+        "mera naam <PERSON_1> hai", "<PERSON_1> ji", "mera naam kya hai"]
+
+
+def test_lab_report_header():
+    from app.services.redaction import Redactor
+
+    r = Redactor()
+    out = r.redact_many(["Patient Name : MRS. SUNITA SHARMA  Age: 45", "Sample ID: 23/4567 Lab No. LB-2231"])
+    assert out == ["Patient Name : MRS. <PERSON_1>  Age: 45", "Sample ID: <ID_1> Lab No. <ID_2>"]

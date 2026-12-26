@@ -1,6 +1,15 @@
+import pytest
+
 from app.db import repository
 from app.db.database import init_db
 from tests.test_pipeline import make_result
+
+
+@pytest.fixture
+def db(tmp_path):
+    path = tmp_path / "t.db"
+    init_db(path)
+    return path
 
 
 def test_patients_and_consultations(tmp_path):
@@ -89,3 +98,26 @@ def test_drafts_dashboard_and_patient_fields(tmp_path):
 
     repository.set_patient_summary(done, "Dolo 650 din mein teen baar.", db_path=db)
     assert repository.get_consultation(done, db_path=db)["patient_summary"].startswith("Dolo")
+
+
+def test_add_allergies_merges_without_duplicates(db):
+    pid = repository.create_patient("Asha Verma", allergies="Sulfa drugs", db_path=db)
+    assert repository.add_allergies(pid, ["sulfa drugs", "Penicillin"], db_path=db) == ["Penicillin"]
+    assert repository.get_patient(pid, db_path=db)["allergies"] == "Sulfa drugs, Penicillin"
+    assert repository.add_allergies(pid, [], db_path=db) == []
+
+
+def test_demo_data_fills_only_an_empty_database(db):
+    from app.db import demo
+    from app.services.safety import note_conflicts
+
+    assert demo.seed(db_path=db) and not demo.seed(db_path=db)
+    draft = repository.list_drafts(db_path=db)[0]
+    patient = repository.get_patient(draft["patient_id"], db_path=db)
+    assert note_conflicts(draft["soap"], patient)  # the demo shows the allergy check working
+
+
+def test_unfinished_jobs_fail_on_restart(db):
+    repository.create_job("j1", 1, db_path=db)
+    assert repository.fail_unfinished_jobs(db_path=db) == 1
+    assert repository.get_job("j1", db_path=db)["status"] == "failed"

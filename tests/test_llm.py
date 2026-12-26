@@ -109,3 +109,15 @@ def test_falls_back_to_next_model_when_overloaded(monkeypatch):
     assert llm.generate("hi", provider="gemini") == "answer from backup"
     assert tried == ["primary", "primary", "primary", "gone", "backup"]
     assert llm.read_trace()[0]["model"] == "backup"
+
+
+def test_empty_gemini_reply_is_explained(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import llm
+
+    reply = SimpleNamespace(text=None, candidates=[SimpleNamespace(finish_reason="SAFETY")])
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **k: reply))
+    monkeypatch.setattr(llm, "_get_client", lambda: client)
+    with pytest.raises(RuntimeError, match="empty reply"):
+        llm._gemini("hi", json_mode=False, schema=None, model="m")

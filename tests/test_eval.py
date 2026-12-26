@@ -84,3 +84,21 @@ def test_results_section_is_replaced(tmp_path, monkeypatch):
     write_section("primock", markdown_table({"wer": 0.123, "consultations": 5}))
     text = doc.read_text()
     assert "old" not in text and "| wer | 12.3% |" in text and text.count("primock:start") == 1
+
+
+def test_rag_eval_runs_end_to_end(tmp_path, monkeypatch):
+    import json
+
+    import pytest
+
+    for module in ("faiss", "rapidocr", "pypdfium2"):
+        pytest.importorskip(module)
+    from app.services import llm
+    from eval import rag_eval
+    from tests.test_rag import FakeEmbedder
+
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: json.dumps({"answer": "Not found in the uploaded reports.", "citations": []}))
+    rows, (values, exact, total) = rag_eval.run(FakeEmbedder(), "gemini", tmp_path)
+    assert len(rows) == 30 and values == total and exact > 0
+    absent = [r for r in rows if r["expected"] == rag_eval.NOT_FOUND]
+    assert all(r["correct"] for r in absent) and not any(r["correct"] for r in rows if r not in absent)

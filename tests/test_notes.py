@@ -100,3 +100,25 @@ def test_patient_summary_masks_names_from_the_transcript(monkeypatch):
     text = notes.generate_patient_summary(note, names)
     assert "Ramesh" not in sent["p"]
     assert text == "Sunita ji, aaram kijiye."  # unknown tag falls back to the patient's first name
+
+
+def test_patient_summary_never_greets_a_symptom(monkeypatch):
+    """Regression: spaCy tagged "Diarrhea" in the note as a person and the summary said "Dear Diarrhea"."""
+    from app.services.redaction import _trim_name_span
+
+    sent = {}
+    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and "Dear <PERSON_1>, rest well.")
+    note = SOAPNote.model_validate(VALID).model_dump()
+    note["chief_complaint"] = "Diarrhea for three days"
+    text = notes.generate_patient_summary(note, ["Piyush"], "english")
+    assert "Diarrhea for three days" in sent["p"]            # symptom not masked
+    assert "The patient is <PERSON_1>" in sent["p"]           # the model is told who the patient is
+    assert text == "Dear Piyush, rest well."
+    assert _trim_name_span("Diarrhea for three days", 0, 8) is None  # spaCy span on a symptom is dropped
+
+
+def test_patient_summary_without_a_name(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and "Aap aaram kijiye.")
+    notes.generate_patient_summary(SOAPNote.model_validate(VALID).model_dump(), [], "hinglish")
+    assert '"Aap"' in sent["p"]

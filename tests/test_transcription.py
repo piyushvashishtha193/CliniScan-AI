@@ -70,3 +70,14 @@ def test_initial_prompt_is_passed_through():
     model = FakeModel([])
     transcription.transcribe(model, "dummy.wav", language="hi", initial_prompt=transcription.MEDICAL_PROMPT)
     assert "paracetamol" in model.calls[0]["initial_prompt"]
+
+
+def test_devanagari_output_is_romanized():
+    model = FakeModel([fake_segment(0.0, 2.0, " मेरा नाम सुनीता है", [(0.0, 0.5, " मेरा"), (0.5, 1.0, " नाम"),
+                                                                    (1.0, 1.6, " सुनीता"), (1.6, 2.0, " है")])])
+    result = transcription.transcribe(model, "dummy.wav", language="hi")
+    assert result.segments[0].text == "mera naam sunita hai"
+    assert [w.text for w in result.segments[0].words] == ["mera", "naam", "sunita", "hai"]
+
+    kept = transcription.transcribe(model, "dummy.wav", language="hi", roman=False)
+    assert kept.segments[0].text == "मेरा नाम सुनीता है"

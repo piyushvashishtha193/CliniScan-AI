@@ -37,3 +37,31 @@ def test_segment_without_words_is_used_whole():
     utterances = align([Segment(0.1, 1.5, "Namaste", words=[])], TURNS)
     assert utterances[0].speaker == "SPEAKER_00"
     assert utterances[0].text == "Namaste"
+
+
+def test_dangling_words_move_to_the_next_speaker():
+    from types import SimpleNamespace as NS
+
+    from app.services.alignment import align
+    from app.services.diarization import SpeakerTurn
+
+    words = [(0.0, 0.5, "Whereabouts"), (0.5, 0.7, "is"), (0.7, 0.9, "the"), (0.9, 1.2, "pain?"), (1.3, 1.5, "In"),
+             (1.6, 1.8, "my"), (1.8, 2.1, "lower"), (2.1, 2.6, "abdomen.")]
+    segment = NS(start=0.0, end=2.6, text="", words=[NS(start=a, end=b, text=t) for a, b, t in words])
+    turns = [SpeakerTurn(0.0, 1.55, "SPEAKER_00"), SpeakerTurn(1.55, 2.6, "SPEAKER_01")]
+    out = align([segment], turns)
+    assert [(u.speaker, u.text) for u in out] == [("SPEAKER_00", "Whereabouts is the pain?"),
+                                                  ("SPEAKER_01", "In my lower abdomen.")]
+    assert out[1].start == 1.3
+
+
+def test_lower_case_hinglish_words_stay_with_their_speaker():
+    from types import SimpleNamespace as NS
+
+    from app.services.alignment import align
+    from app.services.diarization import SpeakerTurn
+
+    words = [(0.0, 0.5, "dard"), (0.5, 0.9, "hai."), (1.0, 1.4, "accha"), (1.6, 2.0, "kab"), (2.0, 2.4, "se?")]
+    segment = NS(start=0.0, end=2.4, text="", words=[NS(start=a, end=b, text=t) for a, b, t in words])
+    out = align([segment], [SpeakerTurn(0.0, 1.5, "SPEAKER_00"), SpeakerTurn(1.5, 2.4, "SPEAKER_01")])
+    assert [u.text for u in out] == ["dard hai. accha", "kab se?"]
