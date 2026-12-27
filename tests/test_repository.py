@@ -105,6 +105,8 @@ def test_add_allergies_merges_without_duplicates(db):
     assert repository.add_allergies(pid, ["sulfa drugs", "Penicillin"], db_path=db) == ["Penicillin"]
     assert repository.get_patient(pid, db_path=db)["allergies"] == "Sulfa drugs, Penicillin"
     assert repository.add_allergies(pid, [], db_path=db) == []
+    assert repository.add_allergies(pid, ["Penicillin (causes rash)"], db_path=db) == ["Penicillin (causes rash)"]
+    assert repository.get_patient(pid, db_path=db)["allergies"] == "Sulfa drugs, Penicillin (causes rash)"
 
 
 def test_demo_data_fills_only_an_empty_database(db):

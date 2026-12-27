@@ -2,6 +2,8 @@
 
 A multilingual AI clinical scribe for Indian outpatient consultations.
 
+**Live demo: https://cliniscanai.streamlit.app/** (a light version with made-up patients; it may take a minute to wake up)
+
 Doctors in Indian OPDs see dozens of patients a day, and most consultations switch between Hindi and English mid-sentence. CliniScan takes a recorded consultation in English, Hindi or Hinglish and produces:
 
 - a transcript labelled **Doctor / Patient**

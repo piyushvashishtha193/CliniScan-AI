@@ -39,17 +39,28 @@ ALLERGY_WORDS = {
 NO_ALLERGY = re.compile(r"^\W*(?:no|not|none|nil|nkda|nka|n/?a|denies|denied|without|unknown|koi nahi|nahi)\b", re.IGNORECASE)
 
 
+def _allergy_name(item):
+    """What the allergy is to, without the reaction: "Penicillin (causes rash)" -> "penicillin"."""
+    return re.sub(r"\s*\([^)]*\)?", "", item).strip().lower() or item.lower()
+
+
 def allergy_list(*sources):
-    """Merge allergies from comma-separated strings and/or lists, without duplicates or "none known" entries."""
-    seen, out = set(), []
+    """
+    Merge allergies from comma-separated strings and/or lists, without duplicates or "none known" entries.
+    The same allergy with and without the reaction is one entry, and the one that names the reaction is kept.
+    """
+    out = {}
     for source in sources:
-        items = source.split(",") if isinstance(source, str) else (source or [])
+        # a comma inside brackets, "Penicillin (rash, swelling)", doesn't start a new allergy
+        items = re.split(r",(?![^(]*\))", source) if isinstance(source, str) else (source or [])
         for item in items:
             item = item.strip()
-            if item and item.lower() not in seen and not NO_ALLERGY.match(item):
-                seen.add(item.lower())
-                out.append(item)
-    return out
+            if not item or NO_ALLERGY.match(item):
+                continue
+            name = _allergy_name(item)
+            if name not in out or ("(" in item and "(" not in out[name]):
+                out[name] = item  # a replaced entry keeps its place in the list
+    return list(out.values())
 
 
 def _group_of(allergy):

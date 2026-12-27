@@ -169,6 +169,17 @@ button:focus-visible, a:focus-visible { outline: 3px solid rgba(14, 90, 76, 0.45
   overflow-wrap: normal; word-break: normal; } /* never split a word on a narrow window */
 [data-testid="stTabs"] button p { font-size: 16px; }
 
+/* ---------- Small laptops: a button is never narrower than its words ---------- */
+@media (min-width: 641px) {
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:only-child .stButton) { flex-wrap: nowrap; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:only-child .stButton) > [data-testid="stColumn"] { min-width: 0; }
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:only-child :is(.stButton, .stDownloadButton)) { min-width: max-content !important; }
+  [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:only-child :is(.stButton, .stDownloadButton) button p { white-space: nowrap; }
+}
+@media (max-width: 1180px) {
+  .visit-line { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+}
+
 /* ---------- Narrow screens ---------- */
 @media (max-width: 900px) {
   .reg.visit { grid-template-columns: 52px minmax(0, 1fr) auto; }

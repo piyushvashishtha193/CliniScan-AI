@@ -122,11 +122,11 @@ def approve_note(consultation_id, note, db_path=None):
 
 
 def add_allergies(patient_id, allergies, db_path=None):
-    """Add allergies found in a visit to the patient's record (no duplicates). Returns the ones added."""
+    """Add allergies found in a visit to the patient's record (no duplicates). Returns the ones added or made more exact."""
     patient = get_patient(patient_id, db_path=db_path)
     current = allergy_list(patient.get("allergies") or "")
     merged = allergy_list(current, allergies)
-    added = merged[len(current):]
+    added = [a for a in merged if a not in current]
     if added:
         with connect(db_path) as conn:
             conn.execute("UPDATE patients SET allergies = ? WHERE id = ?", (", ".join(merged), patient_id))

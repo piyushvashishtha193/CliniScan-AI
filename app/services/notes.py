@@ -72,8 +72,9 @@ Rules:
 - Say what the problem is, each medicine with when and for how long, what to eat or do,
   warning signs to come back for, and when to follow up, but ONLY what the note says.
 - Do not add medicines, doses or advice that are not in the note.
-- Keep placeholders like <PERSON_2> exactly as they are.
+- If the note has placeholders in angle brackets, keep them exactly as they are. Never make up a new one.
 - {address}
+- Call the doctor just "doctor", without a name or placeholder.
 - Plain text only, no headings or markdown.
 
 Note:
@@ -107,6 +108,7 @@ def generate_patient_summary(note, known_names=(), language="hinglish", provider
         stage="llm_patient_summary", provider=provider,
     )
     text = redactor.result("").restore(reply.strip())
-    # A tag the model invented (not in our map) would read as broken text: use the patient's first name.
+    # A tag the model invented (not in our map) would read as broken text. In the greeting it means the patient;
+    # later it is the doctor ("report <PERSON_2> ko dikhaiye"), so the patient's name would be wrong there.
     first = names[0].split()[0] if names else "Aap"
-    return re.sub(r"<PERSON_\d+>", first, text)
+    return re.sub(r"<PERSON_\d+>", lambda m: first if len(text[:m.start()].split()) <= 2 else "doctor", text)

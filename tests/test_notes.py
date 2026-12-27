@@ -102,6 +102,16 @@ def test_patient_summary_masks_names_from_the_transcript(monkeypatch):
     assert text == "Sunita ji, aaram kijiye."  # unknown tag falls back to the patient's first name
 
 
+def test_patient_summary_does_not_send_the_patient_to_herself(monkeypatch):
+    """Regression: the model made up a tag for the doctor and the summary said "Sunita ko dikhane aaiye" to Sunita."""
+    reply = "Namaste <PERSON_1>, meetha kam kijiye. Ek hafte baad report ke saath <PERSON_2> ko dikhane aaiye."
+    sent = {}
+    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and reply)
+    text = notes.generate_patient_summary(SOAPNote.model_validate(VALID).model_dump(), ["Sunita Verma"])
+    assert text == "Namaste Sunita Verma, meetha kam kijiye. Ek hafte baad report ke saath doctor ko dikhane aaiye."
+    assert "<PERSON_2>" not in sent["p"]  # an example tag in the prompt invites the model to use it
+
+
 def test_patient_summary_never_greets_a_symptom(monkeypatch):
     """Regression: spaCy tagged "Diarrhea" in the note as a person and the summary said "Dear Diarrhea"."""
     from app.services.redaction import _trim_name_span
