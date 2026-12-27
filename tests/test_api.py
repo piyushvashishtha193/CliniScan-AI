@@ -146,6 +146,9 @@ def test_prescription_and_patient_summary(client, monkeypatch):
     rx = client.get(f"/consultations/{cid}/prescription")
     assert rx.status_code == 200 and rx.content.startswith(b"%PDF")
 
+    def nothing(*a, **k):
+        raise notes.NothingToTell("nothing to tell")
+
     monkeypatch.setattr(notes, "generate_patient_summary", lambda *a, **k: "Aaram kijiye.")
     # Instructions are only written from an approved note
     assert client.post(f"/consultations/{cid}/patient-summary", json={"language": "hinglish"}).status_code == 409
@@ -153,6 +156,10 @@ def test_prescription_and_patient_summary(client, monkeypatch):
     out = client.post(f"/consultations/{cid}/patient-summary", json={"language": "hinglish"}).json()
     assert out["patient_summary"] == "Aaram kijiye."
     assert client.post(f"/consultations/{cid}/patient-summary", json={"language": "tamil"}).status_code == 422
+
+    with monkeypatch.context() as m:
+        m.setattr(notes, "generate_patient_summary", nothing)
+        assert client.post(f"/consultations/{cid}/patient-summary", json={"language": "hinglish"}).status_code == 409
 
     # Saving the same note keeps them; changing the note clears them
     client.put(f"/consultations/{cid}/note", json=c["soap"])

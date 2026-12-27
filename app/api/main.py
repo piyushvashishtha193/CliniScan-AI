@@ -178,8 +178,11 @@ def patient_summary(consultation_id: int, body: SummaryRequest):
         raise HTTPException(422, f"provider must be one of {llm.PROVIDERS}")
     patient = repository.get_patient(c["patient_id"])
     names = pipeline.names_in(c["transcript"], patient["name"], models.analyzer)
-    text = notes.generate_patient_summary(c["soap"], names, body.language, provider=body.provider,
-                                          analyzer=models.analyzer)
+    try:
+        text = notes.generate_patient_summary(c["soap"], names, body.language, provider=body.provider,
+                                              analyzer=models.analyzer)
+    except notes.NothingToTell as e:
+        raise HTTPException(409, str(e)) from e
     repository.set_patient_summary(consultation_id, text)
     return _consultation_or_404(consultation_id)
 

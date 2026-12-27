@@ -71,64 +71,95 @@ def test_soap_live():
     assert any("paracetamol" in m.name.lower() for m in note.plan.medications)
 
 
-def test_patient_summary_is_masked_and_restored(monkeypatch):
-    sent = {}
+GOOD = ["Aapko bukhaar aur sar dard hai, 3 din se.", "Paracetamol 650 mg din mein teen baar, 3 din tak lijiye.", "CBC test karwaiye."]
+
+
+def fake_lines(monkeypatch, *replies):
+    """The LLM answers with these lists of lines, one after the other. Returns the prompts it got."""
+    prompts, replies = [], list(replies)
 
     def fake(prompt, **kwargs):
-        sent["prompt"] = prompt
-        return "<PERSON_1> ji, Paracetamol 650 din mein teen baar lijiye."
+        prompts.append(prompt)
+        return json.dumps({"lines": replies.pop(0) if len(replies) > 1 else replies[0]})
 
     monkeypatch.setattr(llm, "generate", fake)
-    note = SOAPNote.model_validate(VALID).model_dump()
-    note["subjective"]["history_of_present_illness"] = "Ramesh Sharma has fever for 3 days."
-    text = notes.generate_patient_summary(note, ["Ramesh Sharma"], "hinglish")
-    assert "Ramesh" not in sent["prompt"] and "Roman script" in sent["prompt"]
-    assert text.startswith("Ramesh Sharma ji")
+    return prompts
+
+
+def summary(names=("Sunita Verma",), language="hinglish", **changes):
+    return notes.generate_patient_summary({**SOAPNote.model_validate(VALID).model_dump(), **changes}, list(names), language)
+
+
+def test_patient_summary_greets_the_patient_without_sending_the_name(monkeypatch):
+    prompts = fake_lines(monkeypatch, GOOD)
+    assert summary(["Ramesh Sharma"]) == "Namaste Ramesh Sharma,\n" + "\n".join(GOOD)
+    assert "Ramesh" not in prompts[0] and "Roman script" in prompts[0]
+    assert "2. Medicine: Paracetamol, 650 mg, TDS, 3 days" in prompts[0] and len(prompts) == 1
+    assert summary([]) == "\n".join(GOOD)
 
 
 def test_patient_summary_masks_names_from_the_transcript(monkeypatch):
     from app.services import pipeline
 
-    sent = {}
-    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and "<PERSON_9> ji, aaram kijiye.")
-    transcript = [{"speaker": "Patient", "text": "Mera naam Ramesh Sharma hai."}]
-    names = pipeline.names_in(transcript, "Sunita Verma")
+    names = pipeline.names_in([{"speaker": "Patient", "text": "Mera naam Ramesh Sharma hai."}], "Sunita Verma")
     assert names == ["Sunita Verma", "Ramesh Sharma"]
-
-    note = SOAPNote.model_validate(VALID).model_dump()
-    note["subjective"]["history_of_present_illness"] = "Ramesh Sharma has fever."
-    text = notes.generate_patient_summary(note, names)
-    assert "Ramesh" not in sent["p"]
-    assert text == "Sunita ji, aaram kijiye."  # unknown tag falls back to the patient's first name
+    prompts = fake_lines(monkeypatch, [GOOD[0], "<PERSON_1> ke saath aaiye."])
+    text = summary(names, plan={"follow_up": "Come with Ramesh Sharma"})
+    assert "Ramesh" not in prompts[0] and text.endswith("Ramesh Sharma ke saath aaiye.")
 
 
 def test_patient_summary_does_not_send_the_patient_to_herself(monkeypatch):
     """Regression: the model made up a tag for the doctor and the summary said "Sunita ko dikhane aaiye" to Sunita."""
-    reply = "Namaste <PERSON_1>, meetha kam kijiye. Ek hafte baad report ke saath <PERSON_2> ko dikhane aaiye."
-    sent = {}
-    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and reply)
-    text = notes.generate_patient_summary(SOAPNote.model_validate(VALID).model_dump(), ["Sunita Verma"])
-    assert text == "Namaste Sunita Verma, meetha kam kijiye. Ek hafte baad report ke saath doctor ko dikhane aaiye."
-    assert "<PERSON_2>" not in sent["p"]  # an example tag in the prompt invites the model to use it
+    prompts = fake_lines(monkeypatch, [GOOD[0], "Ek hafte baad report ke saath <PERSON_2> ko dikhane aaiye."])
+    text = summary(plan={"follow_up": "One week later with reports"})
+    assert text.endswith("Ek hafte baad report ke saath doctor ko dikhane aaiye.") and text.count("Sunita") == 1
+    assert "<PERSON_2>" not in prompts[0]  # an example tag in the prompt invites the model to use it
 
 
 def test_patient_summary_never_greets_a_symptom(monkeypatch):
     """Regression: spaCy tagged "Diarrhea" in the note as a person and the summary said "Dear Diarrhea"."""
     from app.services.redaction import _trim_name_span
 
-    sent = {}
-    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and "Dear <PERSON_1>, rest well.")
-    note = SOAPNote.model_validate(VALID).model_dump()
-    note["chief_complaint"] = "Diarrhea for three days"
-    text = notes.generate_patient_summary(note, ["Piyush"], "english")
-    assert "Diarrhea for three days" in sent["p"]            # symptom not masked
-    assert "The patient is <PERSON_1>" in sent["p"]           # the model is told who the patient is
-    assert text == "Dear Piyush, rest well."
+    prompts = fake_lines(monkeypatch, ["You have had diarrhea for three days.", *GOOD[1:]])
+    text = summary(["Piyush"], "english", chief_complaint="Diarrhea for three days")
+    assert "1. Problem: Diarrhea for three days" in prompts[0]  # symptom not masked
+    assert text.startswith("Dear Piyush,\n")
     assert _trim_name_span("Diarrhea for three days", 0, 8) is None  # spaCy span on a symptom is dropped
 
 
-def test_patient_summary_without_a_name(monkeypatch):
-    sent = {}
-    monkeypatch.setattr(llm, "generate", lambda prompt, **k: sent.setdefault("p", prompt) and "Aap aaram kijiye.")
-    notes.generate_patient_summary(SOAPNote.model_validate(VALID).model_dump(), [], "hinglish")
-    assert '"Aap"' in sent["p"]
+@pytest.mark.parametrize("line, problem", [
+    ("Paracetamol 650 mg subah, dopahar aur raat ko, 3 din tak lijiye.", "a time of day"),
+    ("Paracetamol 650 mg din mein teen baar lijiye, 5 din tak.", "adds the number 5"),
+    ("Paracetamol din mein teen baar, 3 din tak lijiye.", "leaves out 650"),
+    ("Crocin 650 mg din mein teen baar, 3 din tak lijiye.", "leaves out the medicine name Paracetamol"),
+    ("Paracetamol 650 mg ki ek goli din mein teen baar, 3 din tak lijiye.", "a number of tablets"),
+    ("Paracetamol 650 mg din mein teen baar 3 din lijiye. ORS bhi peete rahiye.", "more than one sentence"),
+    ("Paracetamol 650 mg din mein teen baar, 3 din tak lijiye, chakkar aaye toh turant aaiye.", "urgency"),
+])
+def test_anything_added_or_left_out_is_corrected(monkeypatch, line, problem):
+    """Regression: the instructions had times of day, foods and warning signs that no doctor had said."""
+    prompts = fake_lines(monkeypatch, [GOOD[0], line, GOOD[2]], GOOD)
+    assert summary().split("\n")[1:] == GOOD
+    assert "line 2" in prompts[1] and problem in prompts[1] and "line 1" not in prompts[1].split("previous reply")[1]
+
+
+def test_a_line_that_stays_wrong_becomes_the_notes_own_words(monkeypatch):
+    fake_lines(monkeypatch, [GOOD[0], GOOD[1], "Agar tabiyat kharab ho toh turant CBC karwaiye."])
+    assert summary().split("\n")[1:] == [GOOD[0], GOOD[1], "Test: CBC"]
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: "not json")
+    assert summary(language="english").split("\n")[2:] == ["Medicine: Paracetamol, 650 mg, TDS, 3 days", "Tests: CBC"]
+
+
+def test_words_of_the_note_are_allowed():
+    ok = [("Medicine", "Pan D, 40 mg, 1-0-1, 5 days", "Pan D 40 mg subah aur raat ko, 5 din tak lijiye."),
+          ("Tests", "CBC if fever continues", "Agar bukhaar rahe toh CBC karwaiye."),
+          ("Advice", "Come back at once if breathing is difficult", "Saans mein takleef ho toh turant aaiye."),
+          ("Follow-up", "After 2 weeks", "Do hafte baad aaiye.")]
+    assert [notes._problems(*x) for x in ok] == [[]] * len(ok)
+
+
+def test_no_plan_means_no_instructions(monkeypatch):
+    """Regression: for a note without a plan the model invented ORS, khichdi and danger signs."""
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: pytest.fail("nothing to reword, so no LLM call"))
+    with pytest.raises(notes.NothingToTell, match="nothing to tell"):
+        summary(plan={})

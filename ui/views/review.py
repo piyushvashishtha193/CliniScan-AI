@@ -104,6 +104,8 @@ def patient_tab():
                                                       provider=settings["provider"])
                 repository.set_patient_summary(c["id"], text)
                 st.rerun()
+            except notes.NothingToTell as e:
+                st.info(str(e), icon=":material/info:")
             except Exception as e:
                 st.error(f"Couldn't write the instructions: {e}")
     if c["patient_summary"]:
