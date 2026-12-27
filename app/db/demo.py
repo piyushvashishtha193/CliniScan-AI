@@ -10,7 +10,7 @@ from app.schemas.soap import SOAPNote
 PATIENTS = [
     {"name": "Sunita Verma", "age": 45, "sex": "F", "conditions": "Type 2 diabetes", "allergies": "Penicillin"},
     {"name": "Ramesh Gupta", "age": 62, "sex": "M", "conditions": "Hypertension", "allergies": None},
-    {"name": "Aarav Mehta", "age": 8, "sex": "M", "conditions": None, "allergies": "Sulfa drugs"},
+    {"name": "Aarav Mehta", "age": 28, "sex": "M", "conditions": None, "allergies": "Sulfa drugs"},
 ]
 
 # A draft with a planted mistake: the patient is allergic to penicillin, so the allergy check has something to catch.

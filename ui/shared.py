@@ -25,7 +25,13 @@ LANGUAGES = {"Hinglish": "hi", "English": "en", "Auto": None}
 PRIVACY = {"Cloud, masked": "gemini", "Local only": "ollama"}
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 DEMO_CLIP = SAMPLES / "demo_consultation.wav"
-DEMO_TRANSCRIPT = SAMPLES / "demo_transcript.json"  # what the light version starts from
+# The light version starts from these: recording, saved transcript, language, what it is
+DEMO_VISITS = {
+    "Hinglish, woman": (SAMPLES / "demo_hinglish.wav", SAMPLES / "demo_hinglish.json", "hi",
+                        "A made-up 70 second visit in Hinglish. Both voices are computer voices."),
+    "English, man": (DEMO_CLIP, SAMPLES / "demo_transcript.json", "en",
+                     "A 75 second mock consultation in English, from PriMock57 (CC BY 4.0)."),
+}
 SAMPLE_REPORT = SAMPLES / "sample_lab_report.pdf"
 MED_COLUMNS = ["name", "dose", "frequency", "duration", "instructions"]
 

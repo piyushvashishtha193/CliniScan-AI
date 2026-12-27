@@ -49,9 +49,9 @@ HINGLISH_WORDS = {
     "ek", "do", "teen", "char", "chaar", "paanch", "panch", "chhe", "saat", "aath", "nau", "das", "halka", "halki", "halke",
     "thoda", "thodi", "thode", "bahut", "bohot", "zyada", "jyada", "kam", "poora", "poori", "poore", "pura", "puri", "pure",
     # linking and asking
-    "agar", "lekin", "magar", "phir", "fir", "toh", "to", "bas", "kyunki", "isliye", "waise", "matlab", "aise", "jaise",
-    "kab", "kaise", "kaisa", "kaisi", "kitna", "kitni", "kitne", "kithna", "kaun", "kahan", "kaha", "kyun", "kyon", "kisi",
-    "kuch", "koi", "yeh", "ye", "woh", "wo", "ha", "han", "haanji", "nahin", "acha", "achha", "thik", "heek", "bilkul", "sahi",
+    "mujhe", "mujhko", "agar", "lekin", "magar", "phir", "fir", "toh", "to", "bas", "kyunki", "isliye", "waise", "matlab", "aise", "jaise",
+    "kab", "kaise", "kaisa", "kaisi", "kitna", "kitni", "kitne", "kithna", "kaun", "kaunsa", "kaunsi", "kaunse", "kahan", "kaha", "kyun", "kyon", "kisi",
+    "kuch", "koi", "lagta", "lagti", "lagte", "yeh", "ye", "woh", "wo", "ha", "haa", "han", "haanji", "nahin", "acha", "achha", "thik", "heek", "bilkul", "sahi",
     # asking and telling
     "batai", "batao", "bataye", "batayiye", "bataiyega", "baithi", "baithiye", "baitho", "dekhiye", "dekho", "suniye",
     "boliye", "chaliye", "aaiye", "aaye", "lijiye", "lena", "leni", "karo", "kariye", "kijiye", "karwa", "karwana", "karwao",
@@ -60,6 +60,7 @@ HINGLISH_WORDS = {
     "kaan", "naak", "daant", "seena", "seene", "sharir", "badan", "khoon", "neend", "ulti", "dast", "kabz", "khujli",
     "sujan", "jalan", "kamzori", "bukhaar", "khaansi", "zukaam", "jukaam", "dawai", "dawaii", "dawa", "goli", "khana",
     "khaana", "khane", "khaane", "khali", "paani", "pani", "doodh", "chai",
+    "meetha", "mitha", "namak", "pyaas", "pyas", "peshab", "peshaab", "wazan", "vajan",
 }
 
 # Hinglish/English function words. spaCy's English model often runs a name or
@@ -88,6 +89,16 @@ COMMON_WORD_NAMES = {
 # where vowel signs are not \w characters.
 LETTER = r"[\w\u0900-\u097F]"
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+# Phone numbers read out in pieces: "98 29 0 451 27", "nau aath do nau shunya ...". Whisper also drops or
+# merges digits, so there is no fixed shape: they are only looked for right after someone mentions a phone or number.
+DIGIT_WORDS = (r"zero|shunya|shunia|shoonya|sunya|ek|do|teen|tiin|tin|chaar|char|paanch|panch|chhe|chhah|chah|cheh|che|saat|sat|aath|aat|ath"
+               r"|nau|one|two|three|four|five|six|seven|eight|nine|शून्य|ज़ीरो|जीरो|एक|दो|तीन|चार|पाँच|पांच|छह|छः|छे|सात|आठ|नौ")
+SPOKEN_DIGITS = rf"(?:\d{{1,5}}(?!\d)|(?:double\s+|triple\s+)?(?:{DIGIT_WORDS})(?!{LETTER}))"
+SPOKEN_NUMBER = re.compile(rf"(?<!{LETTER}){SPOKEN_DIGITS}(?:(?:\s*[,-]\s*|\.?\s+){SPOKEN_DIGITS})*(?![\d/]|\.\d)", re.IGNORECASE)
+PHONE_CUE = re.compile(rf"(?<!{LETTER})(?:phone|fone|mobile|whatsapp|contact|number|nambar|numbar|फ़ोन|फोन|मोबाइल|नंबर|नम्बर)(?!{LETTER})",
+                       re.IGNORECASE)
+DATE = re.compile(r"\d{1,2}[ -]\d{1,2}[ -](?:19|20)\d\d")
 
 # (tag, regex). The "value" group, if present, is what gets masked.
 INDIAN_PATTERNS = [
@@ -229,6 +240,8 @@ class Redactor:
         three lines before "mera naam Ramesh Sharma hai").
         """
         found = [self._find_spans(t) for t in texts]
+        for spans, phones in zip(found, _spoken_phones(texts), strict=True):
+            spans.extend(phones)
 
         names = {}  # name or part of a name -> the full name
         for full in self.known_names:
@@ -280,6 +293,28 @@ class Redactor:
 
     def result(self, text):
         return Redaction(text=text, mapping=dict(self.mapping))
+
+
+def _spoken_phones(texts):
+    """Spans of phone numbers read out in pieces, for each line. The number often comes in the reply ("Number bataiye." "98 29 ...")."""
+    found, waiting, started = [], 0, False  # waiting: how many more lines may hold the number
+    for text in texts:
+        spans, digits = [], text.translate(DEVANAGARI_DIGITS)
+        for m in SPOKEN_NUMBER.finditer(digits):
+            before = digits[:m.start()]
+            cues = list(PHONE_CUE.finditer(before))
+            near = before[cues[-1].end():] if cues else before if waiting else None
+            if near is None or len(near) > 40 or re.search(r"\d", near) or DATE.fullmatch(m.group()):
+                continue
+            pieces = re.findall(rf"\d+|{SPOKEN_DIGITS}", m.group(), re.IGNORECASE)
+            count = sum(len(p) if p.isdigit() else {"double": 2, "triple": 3}.get(p.split()[0].lower(), 1) for p in pieces)
+            half = re.fullmatch(r"\d{5}", m.group()) and (started or m.group()[0] in "6789")  # "98290", then "45127" in the next line
+            if count >= 7 or half:
+                spans.append((*m.span(), "PHONE"))
+        found.append(spans)
+        started = bool(spans) or (started and waiting > 1)
+        waiting = 2 if spans or PHONE_CUE.search(digits) else max(0, waiting - 1)
+    return found
 
 
 def _trim_name_span(text, start, end):

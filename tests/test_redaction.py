@@ -116,3 +116,22 @@ def test_report_header_without_the_word_name():
 def test_name_before_ji():
     lines = ["Priya ji, dawai li aapne?", "Theek ji, haan ji.", "Doctor ji, Priya ko bukhar hai."]
     assert Redactor().redact_many(lines) == ["<PERSON_1> ji, dawai li aapne?", lines[1], "Doctor ji, <PERSON_1> ko bukhar hai."]
+
+
+def test_phone_numbers_read_out_in_pieces_are_masked():
+    ask = "Apna phone number bata dijiye."
+    for said in ("98 -65 -432 -1 Shunya.", "98 29 0, 451 27", "nau aath do nau shunya, char paanch ek do saat", "Haan, 98 290 45 127 hai.",
+                 "98290", "नौ आठ दो नौ शून्य चार पाँच एक दो सात"):
+        out = Redactor().redact_many([ask, said, "Theek hai."])
+        assert "<PHONE_1>" in out[1], said
+        assert not any(c.isdigit() for c in out[1].replace("<PHONE_1>", "")), out[1]
+    assert Redactor().redact_many([ask, "98290", "Haan", "45127"]) == [ask, "<PHONE_1>", "Haan", "<PHONE_2>"]
+    assert Redactor().redact("Mera number double nau aath do 451 27 hai") == "Mera number <PHONE_1> hai"
+
+
+def test_medical_numbers_near_a_phone_stay_visible():
+    lines = ["Report aane par phone karna.", "BP 130 by 80 hai, sugar 140, 160.", "Metformin 500, do baar, 30 din.", "HbA1c 7.2, 8.1"]
+    assert Redactor().redact_many(lines) == lines
+    for line in ("Sugar 140 150 160 170", "Phone karna, date 27-12-2026", "Mobile: 9829045127 Platelets 150000 - 450000 WBC 4000 - 11000",
+                 "Phone par bataya ki weight 72, height 165"):
+        assert Redactor().redact(line).replace("<PHONE_1>", "9829045127") == line

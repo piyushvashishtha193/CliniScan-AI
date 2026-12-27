@@ -4,3 +4,5 @@
 - `sample_lab_report_scan.pdf`: the same report as a tilted, noisy scan without a text layer, for trying the OCR.
 - `demo_consultation.wav` (create with `python -m eval.demo_clip`): 75 seconds of a PriMock57 mock consultation. PriMock57 by Babylon Health, CC BY 4.0, https://github.com/babylonhealth/primock57
 - `demo_transcript.json` (create with `python -m eval.demo_transcript`): the real Whisper and pyannote output for that recording, used by the light version online. Same source and licence.
+- `demo_hinglish.wav` (create with `python -m eval.demo_hinglish_clip`): a made-up 70 second Hinglish visit for the light version, with a woman as the patient. Both voices are computer voices from Gemini, so it shows the app but says nothing about accuracy in a real clinic.
+- `demo_hinglish.json`: the real Whisper and pyannote output for it, made the same way as `demo_transcript.json`.

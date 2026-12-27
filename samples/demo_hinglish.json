@@ -1,0 +1,271 @@
+{
+ "audio": "samples/demo_hinglish.wav",
+ "source": "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)",
+ "made_on": "2026-12-27",
+ "models": [
+  "faster-whisper small",
+  "pyannote/speaker-diarization-community-1"
+ ],
+ "language": "hi",
+ "language_probability": 1,
+ "duration": 69.06,
+ "utterances": [
+  {
+   "speaker": "SPEAKER_01",
+   "start": 0.0,
+   "end": 3.3,
+   "text": "Namaste, beti hai. Bata hiye, kya problem hai?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 4.02,
+   "end": 13.08,
+   "text": "Namaste Doctor, mera naam Sunita Varma hai, mujhe 2 hafta se bahut kamzori lag rahi hai. Aur baar baar pyaas lagti hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 13.68,
+   "end": 16.34,
+   "text": "Aapko raad ko peshap ke liye kitni baar uthnap rata hai?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 16.84,
+   "end": 20.42,
+   "text": "3 -4 baar. Aur vazhan bhi thoda kam ho gaya hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 21.1,
+   "end": 23.74,
+   "text": "Aapko sugar hai na, kaunsi dabahi chal rahi hai?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 24.22,
+   "end": 30.9,
+   "text": "Haa, metformin 500, din mein 2 baar. Lekin pichle maine, main kahi baar leena bhul gayi."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 31.46,
+   "end": 32.68,
+   "text": "Kisi dabahi salar ji hai?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 33.4,
+   "end": 36.66,
+   "text": "Haa, penicillin se. Shareer par rash ho jaate hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 37.34,
+   "end": 39.4,
+   "text": "Bukhar, chakkar, yaa sine mein tarda?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 40.06,
+   "end": 41.9,
+   "text": "Nahi, bas thakan rehti hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 42.6,
+   "end": 56.44,
+   "text": "Aapka BP, 130 by 80 hai. Lakta hai sugar control mein nahi hai. Metformin 500 roze 2 baar liye jaye khaane ke baad. HbA1c aur fasting sugar ka test kar baal liye jaye. Metha kum ke jaye aur roze 30 minute walk ke jaye."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 56.68,
+   "end": 59.78,
+   "text": "Thi ke, doctor. Report aane par phone karu?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 60.34,
+   "end": 61.68,
+   "text": "Haa, aapna phone number tha dijaye."
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 62.38,
+   "end": 66.38,
+   "text": "9 -8 -7 -6 -5 -4 -3 -2 -1 -0 -1."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 66.68,
+   "end": 68.86,
+   "text": "Thi ke, ek hafte baad report lekar hai."
+  }
+ ],
+ "turns": [
+  [
+   0.03096875,
+   0.4697187500000001,
+   "SPEAKER_01"
+  ],
+  [
+   0.9590937500000001,
+   1.3472187500000001,
+   "SPEAKER_01"
+  ],
+  [
+   1.93784375,
+   2.3597187500000003,
+   "SPEAKER_01"
+  ],
+  [
+   2.73096875,
+   3.33846875,
+   "SPEAKER_01"
+  ],
+  [
+   3.96284375,
+   5.127218750000001,
+   "SPEAKER_00"
+  ],
+  [
+   5.61659375,
+   7.202843750000001,
+   "SPEAKER_00"
+  ],
+  [
+   7.810343750000001,
+   10.898468750000003,
+   "SPEAKER_00"
+  ],
+  [
+   11.37096875,
+   13.193468750000001,
+   "SPEAKER_00"
+  ],
+  [
+   13.68284375,
+   16.39971875,
+   "SPEAKER_01"
+  ],
+  [
+   16.95659375,
+   17.73284375,
+   "SPEAKER_00"
+  ],
+  [
+   18.35721875,
+   20.48346875,
+   "SPEAKER_00"
+  ],
+  [
+   21.17534375,
+   22.47471875,
+   "SPEAKER_01"
+  ],
+  [
+   22.829093750000002,
+   23.824718750000002,
+   "SPEAKER_01"
+  ],
+  [
+   24.28034375,
+   27.38534375,
+   "SPEAKER_00"
+  ],
+  [
+   27.992843750000002,
+   30.878468750000003,
+   "SPEAKER_00"
+  ],
+  [
+   31.65471875,
+   32.768468750000004,
+   "SPEAKER_01"
+  ],
+  [
+   33.47721875,
+   34.84409375,
+   "SPEAKER_00"
+  ],
+  [
+   35.16471875,
+   36.73409375,
+   "SPEAKER_00"
+  ],
+  [
+   37.493468750000005,
+   39.48471875,
+   "SPEAKER_01"
+  ],
+  [
+   40.125968750000006,
+   41.96534375,
+   "SPEAKER_00"
+  ],
+  [
+   42.58971875,
+   44.580968750000004,
+   "SPEAKER_01"
+  ],
+  [
+   45.205343750000004,
+   46.92659375,
+   "SPEAKER_01"
+  ],
+  [
+   47.58471875,
+   49.947218750000005,
+   "SPEAKER_01"
+  ],
+  [
+   50.50409375,
+   53.03534375,
+   "SPEAKER_01"
+  ],
+  [
+   53.59221875,
+   54.385343750000004,
+   "SPEAKER_01"
+  ],
+  [
+   54.84096875,
+   56.32596875,
+   "SPEAKER_01"
+  ],
+  [
+   56.83221875,
+   57.60846875,
+   "SPEAKER_00"
+  ],
+  [
+   58.266593750000006,
+   59.78534375,
+   "SPEAKER_00"
+  ],
+  [
+   60.375968750000006,
+   61.742843750000006,
+   "SPEAKER_01"
+  ],
+  [
+   62.43471875,
+   64.61159375,
+   "SPEAKER_00"
+  ],
+  [
+   64.94909375,
+   66.46784375,
+   "SPEAKER_00"
+  ],
+  [
+   67.02471875,
+   67.34534375,
+   "SPEAKER_01"
+  ],
+  [
+   67.68284375,
+   69.04971875000001,
+   "SPEAKER_01"
+  ]
+ ]
+}

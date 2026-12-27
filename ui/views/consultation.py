@@ -16,24 +16,32 @@ from app.services import llm, pipeline
 class DemoAudio:
     """Looks like an uploaded file, so the demo clip goes through the same path."""
 
-    def __init__(self, path):
+    def __init__(self, path, language="en", transcript=None):
         self.name, self._bytes = path.name, path.read_bytes()
+        self.language, self.transcript = language, transcript
 
     def getvalue(self):
         return self._bytes
 
 
-def demo_visit(intake):
-    """Light version: this server is too small for the speech models, so there is one visit, already turned into text."""
-    shared.sheet_title("Demo visit", "A 75 second mock consultation in English, from PriMock57 (CC BY 4.0).")
-    st.audio(str(shared.DEMO_CLIP))
+def demo_visit(intake, sex):
+    """Light version: this server is too small for the speech models, so there are two visits, already turned into text."""
+    names = list(shared.DEMO_VISITS)
+    default = names[1] if sex == "M" else names[0]  # the voice fits the patient
+    title = st.empty()
+    choice = st.segmented_control("Recording", names, default=default, key=f"visit-{intake}-{sex}",
+                                  help="The language, and who the patient is in the recording.") or default
+    clip, transcript, language, about = shared.DEMO_VISITS[choice]
+    with title.container():
+        shared.sheet_title("Demo visit", about)
+    st.audio(str(clip))
     st.info("**This recording was processed earlier.** Whisper and pyannote turned it into text and separated the two voices "
             "on a laptop, because this free server is too small for them. Everything after that runs live when you press "
             "the button: hiding personal details, finding out who the doctor is, and writing the note.",
             icon=":material/history:")
     if st.button("Write the note from this visit", type="primary", icon=":material/play_circle:", key=f"demo-{intake}"):
         st.session_state["use_demo"] = intake
-    return DemoAudio(shared.DEMO_CLIP) if st.session_state.get("use_demo") == intake else None
+    return DemoAudio(clip, language, transcript) if st.session_state.get("use_demo") == intake else None
 
 
 models.warm_up()  # in the background, while the doctor picks the patient and talks
@@ -68,7 +76,7 @@ with left, shared.card("record"):
     intake = st.session_state.setdefault("intake", 0)  # a new number clears the recorder after each visit
     if LIGHT_MODE:
         settings = shared.settings()
-        audio = demo_visit(intake)
+        audio = demo_visit(intake, patient["sex"])
     else:
         shared.sheet_title("Record the visit", "Talk as you normally would. The recording is deleted once the note is written.")
         shared.settings_controls()
@@ -105,8 +113,8 @@ if models.diarizer_error:
 if audio is None:
     st.stop()
 
-# The demo clip is English: transcribing it as Hindi would translate it.
-language = "en" if isinstance(audio, DemoAudio) else settings["language"]
+# The demo clip in the full app is English: transcribing it as Hindi would translate it.
+language = audio.language if isinstance(audio, DemoAudio) else settings["language"]
 audio_bytes = audio.getvalue()
 key = "|".join([hashlib.sha256(audio_bytes).hexdigest()[:16], str(language), settings["provider"], str(patient["id"])])
 processed = st.session_state.setdefault("processed", {})
@@ -158,7 +166,7 @@ try:
     notice.info("Writing the note. Keep this page open until the note appears.", icon=":material/hourglass_top:")
     start = progress["t0"] = time.perf_counter()
     if LIGHT_MODE:
-        result = pipeline.run_transcript(shared.DEMO_TRANSCRIPT, analyzer=analyzer, provider=settings["provider"],
+        result = pipeline.run_transcript(audio.transcript, analyzer=analyzer, provider=settings["provider"],
                                          patient_name=patient["name"], on_stage=on_stage)
     else:
         result = pipeline.run_consultation(

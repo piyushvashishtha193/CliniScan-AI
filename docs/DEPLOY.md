@@ -6,7 +6,7 @@ pyannote, runs locally or in Docker.
 | | Full app | Light version (`LIGHT_MODE=true`) |
 |---|---|---|
 | Recording and audio upload | yes | hidden |
-| Speech to text, separating the voices | live | done earlier on a laptop, saved in `samples/demo_transcript.json` (the page says so) |
+| Speech to text, separating the voices | live | done earlier on a laptop, saved in `samples/demo_transcript.json` and `samples/demo_hinglish.json` (the page says so) |
 | Masking names and IDs, Doctor/Patient, note, allergy check, prescription, patient instructions | live | live |
 | Lab report Q&A, with OCR for scans | live | live, up to 5 MB and 5 pages per report |
 | Search model | bge-small with torch | bge-small int8 with onnxruntime |

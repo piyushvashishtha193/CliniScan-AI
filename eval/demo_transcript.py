@@ -1,14 +1,16 @@
 """
-Turn the demo recording into text with the real models and save it for the light version
+Turn the demo recordings into text with the real models and save it for the light version
 (LIGHT_MODE), whose server is too small for Whisper and pyannote.
 
-    python -m eval.demo_transcript
+    python -m eval.demo_transcript                     (all of them)
+    python -m eval.demo_transcript demo_hinglish.wav   (only one)
 
 Only what the speech models produce is saved, with anonymous speaker labels. Masking, roles and
 the note are not saved: the light version does those live.
 """
 
 import json
+import sys
 from dataclasses import asdict, astuple
 from datetime import date
 
@@ -16,27 +18,37 @@ from app.api.models import models
 from app.core.config import WHISPER_MODEL_SIZE
 from app.services import diarization, pipeline
 
-AUDIO = "samples/demo_consultation.wav"
-OUT = "samples/demo_transcript.json"
+RECORDINGS = {  # recording: (saved transcript, language, source)
+    "demo_consultation.wav": ("demo_transcript.json", "en",
+                              "PriMock57 by Babylon Health, CC BY 4.0, https://github.com/babylonhealth/primock57"),
+    "demo_hinglish.wav": ("demo_hinglish.json", "hi", "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)"),
+}
 
 
-def main():
-    result, utterances, turns, warnings = pipeline.listen(AUDIO, models.whisper, models.diarizer, language="en")
+def save(name):
+    out, language, source = RECORDINGS[name]
+    audio, out = f"samples/{name}", f"samples/{out}"
+    result, utterances, turns, warnings = pipeline.listen(audio, models.whisper, models.diarizer, language=language)
     if warnings or not turns:
         raise SystemExit(f"Not saved, because there are no speaker labels: {warnings}")
     saved = {
-        "audio": AUDIO,
-        "source": "PriMock57 by Babylon Health, CC BY 4.0, https://github.com/babylonhealth/primock57",
+        "audio": audio,
+        "source": source,
         "made_on": date.today().isoformat(),
         "models": [f"faster-whisper {WHISPER_MODEL_SIZE}", diarization.MODEL_ID],
         "language": result.language, "language_probability": round(result.language_probability, 3), "duration": result.duration,
         "utterances": [asdict(u) for u in utterances],
         "turns": [astuple(t) for t in turns],
     }
-    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(saved, f, ensure_ascii=False, indent=1)
         f.write("\n")
-    print(f"Wrote {OUT}: {len(utterances)} turns, {len({u.speaker for u in utterances})} speakers.")
+    print(f"Wrote {out}: {len(utterances)} turns, {len({u.speaker for u in utterances})} speakers.")
+
+
+def main():
+    for name in sys.argv[1:] or RECORDINGS:
+        save(name)
 
 
 if __name__ == "__main__":
