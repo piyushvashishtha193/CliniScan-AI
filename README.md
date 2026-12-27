@@ -118,7 +118,7 @@ The UI and the API both call `app/services/pipeline.py`, so they always run the 
 ## Limitations
 
 - Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
-- spaCy's English NER is weak on Hinglish; unusual names can slip past redaction. The regex layer and the patient's own name are the safety net.
+- Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into). Unusual names can slip through; the selected patient's own name is always hidden. Check it with `python -m eval.masking_eval`.
 - The local 3B model writes noticeably weaker notes than Gemini.
 - Background jobs run in a single worker thread inside the API process. In the Streamlit app, processing runs in the page, so leaving the page mid-way stops it.
 - The allergy check covers common drug groups and brands only; it is a safety net, not an interaction database.

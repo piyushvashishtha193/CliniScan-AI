@@ -139,3 +139,26 @@ def test_medical_numbers_near_a_phone_stay_visible():
 
 def test_name_in_lower_case_is_masked_with_hain_too():
     assert Redactor().redact("namaste doctor, mera naam sunita varma hain, mujhe bukhaar hai") == "namaste doctor, mera naam <PERSON_1> hain, mujhe bukhaar hai"
+
+
+def test_common_names_are_masked_in_lower_case():
+    for line, left in (("ramesh, aap baithiye", "<PERSON_1>, aap baithiye"), ("suresh kumar ne bheja hai", "<PERSON_1> ne bheja hai"),
+                       ("guraprit sinh ko bukhaar hai", "<PERSON_1> ko bukhaar hai"), ("mere husband vikram ko dard hai", "mere husband <PERSON_1> ko dard hai"),
+                       ("dr. lalthanpuia ne bola tha", "dr. <PERSON_1> ne bola tha"), ("zubeida ji, aaiye", "<PERSON_1> ji, aaiye")):
+        assert Redactor().redact(line) == left
+
+
+def test_names_that_are_everyday_words_need_a_name_like_place():
+    for line in ("hospital mein bharti hona padega", "tulsi ka kaadha piyo", "iske kaaran dard hai", "dawai rakhi hai", "nasha band karo",
+                 "aankhon ki jyoti kam hai", "mangal ko aana", "wala vishaanu", "mata ji ko sugar hai", "main pregnant hoon"):
+        assert Redactor().redact(line) == line
+    assert Redactor().redact("asha ko khansi hai") == "<PERSON_1> ko khansi hai"
+    assert Redactor().redact("jyoti sharma ka test hua") == "<PERSON_1> ka test hua"
+    assert Redactor().redact("main pooja hoon") == "main <PERSON_1> hoon"
+
+
+def test_masking_check_stays_good():
+    from eval import masking_eval
+    names, hidden = masking_eval.run(None)  # without spaCy, so the lists and phrases alone
+    assert all(ok >= total - 3 for ok, total, *_ in names.values()), names
+    assert sum(len(words) for words in hidden.values()) <= 1, hidden

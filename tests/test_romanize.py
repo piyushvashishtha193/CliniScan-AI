@@ -28,3 +28,7 @@ def test_unknown_medicines_are_never_turned_into_known_ones():
 def test_everyday_hindi_words_are_left_alone():
     changed = {w: BY_SOUND[_sound(w)] for w in HINGLISH_WORDS | STOPWORDS if BY_SOUND.get(_sound(w), w) != w}
     assert changed == {}
+
+
+def test_dotted_letters_in_one_character_are_kept():
+    assert romanize("\u0925\u094b\u095c\u093e \u095b\u0941\u0915\u093e\u092e") == "thora zukaam"  # was "tho kaam"

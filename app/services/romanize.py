@@ -9,6 +9,7 @@ not a standard transliteration scheme.
 """
 
 import re
+import unicodedata
 
 CONSONANTS = {
     "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
@@ -19,7 +20,6 @@ CONSONANTS = {
     "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h",
 }
 NUKTA_FORMS = {"क": "q", "ख": "kh", "ग": "g", "ज": "z", "ड": "r", "ढ": "rh", "फ": "f", "य": "y"}
-PRECOMPOSED = {"क़": "क़", "ख़": "ख़", "ग़": "ग़", "ज़": "ज़", "ड़": "ड़", "ढ़": "ढ़", "फ़": "फ़", "य़": "य़"}
 
 VOWELS = {
     "अ": "a", "आ": "aa", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
@@ -34,7 +34,7 @@ NASALS = {"ं", "ँ"}
 # Everyday words whose usual Hinglish spelling the rules don't produce.
 COMMON = {
     "में": "mein", "मैं": "main", "हैं": "hain", "नहीं": "nahi", "जी": "ji", "ठीक": "theek", "तीन": "teen",
-    "साहब": "sahab", "दवाई": "dawai", "दवा": "dawa", "रात": "raat", "हफ्ता": "hafta", "हफ्ते": "hafte", "हफते": "hafte",
+    "साहब": "sahab", "डॉ": "Dr", "दवाई": "dawai", "दवा": "dawa", "रात": "raat", "हफ्ता": "hafta", "हफ्ते": "hafte", "हफते": "hafte",
     "महीने": "mahine", "महिने": "mahine", "मीठा": "meetha", "कमजोरी": "kamzori", "कम्जोरी": "kamzori", "चक्कर": "chakkar", "चकर": "chakkar",
     # How Whisper often mishears short everyday words ("ठीक है" -> "तीके", "दवाई" -> "दबाई").
     "दबाई": "dawai", "तीके": "theek hai", "ठीके": "theek hai", "तीक": "theek", "थीक": "theek", "दर्थ": "dard", "दर्ध": "dard", "मीथा": "meetha",
@@ -79,9 +79,8 @@ def romanize(text):
     """Convert every Devanagari word in `text`; Roman text, numbers and punctuation pass through."""
     if not has_devanagari(text):
         return text
-    text = text.translate(DIGITS).replace("।", ".").replace("॥", ".")
-    for composed, decomposed in PRECOMPOSED.items():
-        text = text.replace(composed, decomposed)
+    # NFC splits the one-character forms of dotted letters into letter + dot, which is what the tables above know.
+    text = unicodedata.normalize("NFC", text).translate(DIGITS).replace("।", ".").replace("॥", ".")
     return WORD.sub(lambda m: COMMON.get(m.group()) or _english(_word(m.group())), text)
 
 

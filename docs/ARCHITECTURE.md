@@ -26,6 +26,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | `app/services/alignment.py` | Words to speakers, merged into utterances |
 | `app/services/roles.py` | Which speaker is the doctor |
 | `app/services/redaction.py` | Masking identifiers, restoring them after the LLM call |
+| `app/services/indian_names.py` | Common Indian names, compared by sound, for the names spaCy misses |
 | `app/services/llm.py` | Gemini / Ollama calls, retries, call trace |
 | `app/services/notes.py` | SOAP prompt and validation |
 | `app/services/rag.py` | Report ingestion, retrieval, cited answers |
@@ -40,12 +41,12 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 
 | Area | Choice | Reason | Trade-off |
 |---|---|---|---|
-| Speech-to-text | Faster-Whisper `small`, int8 | Runs on a 4 GB GPU; much faster than reference Whisper | `medium` is more accurate on Hindi but ~4x slower; it writes Devanagari, and after conversion to lower-case Roman the masking misses more names |
+| Speech-to-text | Faster-Whisper `small`, int8 | Runs on a 4 GB GPU; much faster than reference Whisper | `medium` is more accurate on Hindi but ~4x slower; it writes Devanagari, and after conversion to lower-case Roman the masking misses a few more names (78 of 85 hidden, against 84) |
 | Hinglish | `language="hi"` + a short Roman-Hinglish prompt with English drug/symptom names | Without it, drug names came out as garbled Devanagari | Can still change the meaning of short replies |
 | Speaker labels | Word-level overlap with pyannote's exclusive turns | Whisper often puts a question and its answer in one segment | Overlapping speech goes to one speaker |
 | Speaker settings | At least 2 speakers; pyannote's window moves 2 s at a time instead of 1 s | Two similar voices were merged into one; speaker labels were most of the waiting time on a CPU | A recording of one person is split in two |
 | Doctor vs patient | LLM reads the dialogue; fallback: most questions asked | Who speaks first isn't reliable | One extra LLM call |
-| Privacy | Masking before every cloud LLM call; tags restored locally | Patient identifiers never leave the machine | spaCy's English NER is weak on Hinglish, so regex and the selected patient's name back it up |
+| Privacy | Masking before every cloud LLM call; tags restored locally | Patient identifiers never leave the machine | spaCy's English NER is weak on Hinglish, so a list of common Indian names, phrases like "mera naam X hai" and the selected patient's name back it up |
 | Local mode | Ollama `qwen2.5:3b` | Fully offline option | Clearly weaker notes than Gemini |
 | Note format | Pydantic schema, JSON output, one retry on validation error | A note that can be stored, edited and checked | Free-text nuance is lost |
 | Human in the loop | Every note is saved as a draft; the doctor edits and approves it next to the transcript | Clinical responsibility stays with the doctor | One more step per visit |

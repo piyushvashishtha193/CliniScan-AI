@@ -10,6 +10,9 @@ import logging
 import re
 from dataclasses import dataclass, field
 
+from app.services.indian_names import EVERYDAY, is_name, sound
+from app.services.romanize import ENGLISH
+
 logger = logging.getLogger(__name__)
 
 # Presidio entity -> tag prefix. DATE_TIME is left out on purpose: masking it
@@ -60,7 +63,20 @@ HINGLISH_WORDS = {
     "kaan", "naak", "daant", "seena", "seene", "sharir", "badan", "khoon", "neend", "ulti", "dast", "kabz", "khujli",
     "sujan", "jalan", "kamzori", "bukhaar", "khaansi", "zukaam", "jukaam", "dawai", "dawaii", "dawa", "goli", "khana",
     "khaana", "khane", "khaane", "khali", "paani", "pani", "doodh", "chai",
-    "meetha", "mitha", "namak", "pyaas", "pyas", "peshab", "peshaab", "wazan", "vajan",
+    "meetha", "mitha", "namak", "pyaas", "pyas", "peshab", "peshaab", "wazan", "vajan", "laal", "aaram",
+    "ghar", "bahar", "ilaj", "bimari", "beemari", "khun", "chini", "adrak", "phal", "sabzi", "sabji", "roti", "chawal",
+    "zakhm", "jakhm", "chot", "sirhiyan", "dhumrapan", "sharab", "tambaku", "khub", "khoob", "sara", "saara", "bima", "agle", "agla",
+    "pichle", "pichla", "hamesha", "shayad", "zaroor", "jaroor", "zaroorat", "pairon", "aankhon", "haathon", "kandhe", "haart", "kidni", "sarjari", "riports", "kailshiyam", "vitamin", "said", "saaid",
+    # people and age
+    "umar", "bachpan", "bachcha", "bachchi", "bachche", "mata", "pita", "maa", "didi", "bhaiya", "bhai", "behen", "bahen", "aunty",
+    "uncle", "dada", "dadi", "nana", "nani", "baba", "beta", "beti", "bete", "bahu", "saas", "sasur", "husband", "wife", "pati",
+    "patni", "papa", "mummy", "father", "mother", "brother", "sister", "sistar", "nurse", "nars", "mariz", "mareez", "rogi", "padosi", "log", "logon", "saab", "saheb",
+    # verbs
+    "bola", "boli", "bole", "bolo", "bolte", "kehte", "kehta", "kehti", "diya", "diye", "di", "likha", "likhi", "likho", "dikhaya",
+    "dikhao", "dikhana", "mila", "mile", "mili", "gaye", "liya", "liye", "li", "karta", "karti", "karte", "karna", "karke", "kiya",
+    "hota", "hoti", "hote", "hua", "hui", "hue", "jaata", "jaati", "jaate", "aata", "aati", "aate", "rehta", "rehti", "chalo", "suno",
+    "aao", "jaldi", "dobara", "iska", "iski", "iske", "uska", "uski", "uske", "inka", "inki", "inke", "unka", "unki", "unke",
+    "apna", "apni", "apne", "hamara", "hamari", "hamare", "isko", "usko", "inko", "unko", "sabko", "sab",
 }
 
 # Hinglish/English function words. spaCy's English model often runs a name or
@@ -84,6 +100,22 @@ COMMON_WORD_NAMES = {
     "lal", "kala", "asha", "shanti", "jyoti", "kiran", "anand", "prem", "sukh", "suraj", "chand",
     "deepak", "pooja", "puja", "sundar", "raja", "rani", "dev", "mohan", "ram", "khushi", "sona",
 }
+# These two groups are names only in a name-like place. "Asha ko khansi hai" counts, "tulsi ko ubaal kar" doesn't.
+WORD_SOUNDS = {sound(w) for w in COMMON_WORD_NAMES}
+EVERYDAY_SOUNDS = {sound(w) for w in EVERYDAY}
+COMMON_WORD_NAMES |= set(EVERYDAY)
+AFTER_A_NAME = {"ji", "ne", "bhai", "bhaiya", "didi", "aunty", "uncle", "sahab", "sir", "madam"}
+NOT_A_NAME = NOT_NAMES | MEDICAL_TERMS | HINGLISH_WORDS | STOPWORDS | {w.lower() for w in ENGLISH}
+NOT_A_NAME_SOUNDS = {sound(w) for w in NOT_A_NAME}  # "maata" is "mata"
+
+# Names that aren't in the list, in lower case too. The word must not be one of the everyday words above.
+UNLISTED_NAMES = [re.compile(p, re.IGNORECASE) for p in (
+    r"\b(?:dr|mr|mrs|shri|shrimati|smt|kumari)\b\.?\s+(?P<value>(?:[a-z]\.?\s+){0,2}[a-z]{3,}(?:\s+[a-z]{3,})?)",
+    r"\bdoctor\s+(?P<value>[a-z]{4,})\s+(?:ne|ko|ka|ki|ke)\b",
+    r"(?:^|[.,?!]\s*)(?P<value>[a-z]{3,})\s+ji\b",
+    r"\b(?:husband|wife|pati|patni|beta|beti|bete|bhai|behen|bahen|bahu|saas|sasur|father|mother|brother|sister|son|daughter|papa|mummy)"
+    r"\s+(?P<value>[a-z]{4,})\s+(?:ko|ne)\b",
+)]
 
 # Letters of Latin or Devanagari script: word boundaries that also work for Hindi,
 # where vowel signs are not \w characters.
@@ -215,6 +247,13 @@ class Redactor:
                     kind = "PERSON"
                 spans.append((start, end, kind))
 
+        spans += _listed_names(text)
+        for pattern in UNLISTED_NAMES:
+            for m in pattern.finditer(text):
+                trimmed = _trim_lower_name(text, *m.span("value"), NOT_A_NAME_SOUNDS, sound)
+                if trimmed:
+                    spans.append((*trimmed, "PERSON"))
+
         if self.analyzer is not None:
             try:
                 results = self.analyzer.analyze(text=text, language="en", entities=list(PRESIDIO_ENTITIES))
@@ -327,8 +366,7 @@ def _trim_name_span(text, start, end):
     for m in re.finditer(r"\S+", text[start:end]):
         word = m.group().strip(".,?!;:")
         lower = word.lower()
-        if (lower in STOPWORDS or lower in NOT_NAMES or lower in MEDICAL_TERMS or lower in HINGLISH_WORDS
-                or not word[:1].isupper()):
+        if lower in NOT_A_NAME or sound(word) in NOT_A_NAME_SOUNDS or not word[:1].isupper():
             break
         words.append((start + m.start(), start + m.start() + len(word)))
     if not words or words[-1][1] - words[0][0] < 3:
@@ -336,11 +374,48 @@ def _trim_name_span(text, start, end):
     return words[0][0], words[-1][1]
 
 
-def _trim_lower_name(text, start, end):
-    """For lower-case names after "naam": keep the words before the first function word."""
+def _listed_names(text):
+    """Spans of common Indian names in any case, with the names next to them ("jyoti sharma")."""
+    def kind(word):
+        key = sound(word)
+        if key in WORD_SOUNDS or key in EVERYDAY_SOUNDS:
+            return "word"
+        return "name" if word.lower() not in NOT_A_NAME and is_name(word) else None
+
+    spans, words = [], list(re.finditer(r"[A-Za-z]+", text))
+    i = 0
+    while i < len(words):
+        kinds, first = [], i
+        while i < len(words) and kind(words[i].group()) and (i == first or text[words[i - 1].end():words[i].start()] == " "):
+            kinds.append(kind(words[i].group()))
+            i += 1
+        if not kinds:
+            i += 1
+            continue
+        start, end = words[first].start(), words[i - 1].end()
+        following = words[i].group().lower() if i < len(words) and text[end:words[i].start()] == " " else ""
+        if "name" not in kinds:  # only everyday words: look at the place
+            in_sentence = text[:start].strip() and not re.search(r"[.?!:]\s*$", text[:start])
+            common = all(sound(w.group()) in WORD_SOUNDS for w in words[first:i])
+            i_am = following in ("hoon", "hun", "hu") and re.search(r"\bmain?\s$", text[:start], re.IGNORECASE)
+            if not (following in AFTER_A_NAME or (following == "ko" and common) or i_am or (in_sentence and text[start].isupper())):
+                continue
+        elif i - first == 1:  # a single listed name: an unknown word next to it is probably the other half ("rohan xaxa ko")
+            def unknown(j):
+                return 0 <= j < len(words) and len(words[j].group()) >= 4 and sound(words[j].group()) not in NOT_A_NAME_SOUNDS
+            if following and unknown(i) and re.match(r"(?: (?:ne|ko|ka|ki|ke|ji|se)\b|,|\s*$)", text[words[i].end():], re.IGNORECASE):
+                end = words[i].end()
+            elif unknown(first - 1) and text[words[first - 1].end():start] == " " and kind(words[first - 1].group()) is None:
+                start = words[first - 1].start()
+        spans.append((start, end, "PERSON"))
+    return spans
+
+
+def _trim_lower_name(text, start, end, not_names=frozenset(STOPWORDS | NOT_NAMES), key=str.lower):
+    """For lower-case names after "naam" or "Dr.": keep the words before the first function word."""
     words = []
     for m in re.finditer(r"\S+", text[start:end]):
-        if m.group().lower() in STOPWORDS or m.group().lower() in NOT_NAMES:
+        if key(m.group()) in not_names:
             break
         words.append((start + m.start(), start + m.end()))
     return (words[0][0], words[-1][1]) if words else None
