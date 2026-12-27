@@ -12,7 +12,17 @@ def normalise(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def wer(reference, hypothesis):
+FILLERS = {"um", "uh", "er", "erm", "eh", "ah", "oh", "ohh", "hm", "hmm", "mm", "mmm", "mhm", "ugh"}
+SAME_WORD = {"ok": "okay", "alright": "all right", "'cause": "because", "cos": "because", "gonna": "going to", "wanna": "want to",
+             "kinda": "kind of", "colour": "color", "diarrhoea": "diarrhea", "yep": "yeah"}
+
+
+def meaning(text):
+    """Without "um" and "uh", and with one spelling per word: PriMock57 writes "ok", Whisper "okay"."""
+    return " ".join(SAME_WORD.get(w, w) for w in normalise(text).split() if w not in FILLERS)
+
+
+def wer(reference, hypothesis, normalise=normalise):
     import jiwer
 
     ref, hyp = normalise(reference), normalise(hypothesis)

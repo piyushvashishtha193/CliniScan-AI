@@ -23,10 +23,11 @@ python -m eval.run_eval rag
 | Metric | Measures | How |
 |---|---|---|
 | WER | Transcription errors per reference word | `jiwer`, after lowercasing and removing punctuation and transcriber tags |
+| WER without fillers | Same, for the words that carry meaning | Without "um" and "uh", and with one spelling for words like ok/okay |
 | CER | Same, per character | Fairer for Roman Hindi, where spellings vary (kya / kyaa) |
 | DER | Share of time with the wrong / missing / extra speaker | `pyannote.metrics`, 0.25 s collar |
 | Role accuracy | Share of speech time with the correct Doctor/Patient label | Our own metric: DER ignores names, this catches swapped roles |
-| Faithfulness | Share of note facts supported by the transcript | LLM judge splits the note into atomic facts and checks each |
+| Faithfulness | Share of note facts supported by the transcript | LLM judge lists the note's facts and must quote the words behind each one. Code checks that the quote is in the transcript, and that a plan item was said by the doctor |
 | Unsupported facts / note | Count of facts not in the transcript (possible hallucinations) | Same judge |
 | Key-point recall | Share of the real doctor's highlights covered by our note | Same judge, PriMock57 `highlights` |
 | Scanned rows, value correct | OCR kept the right value next to the right test | Compared with the known table |
@@ -34,14 +35,34 @@ python -m eval.run_eval rag
 | Real-time factor | Pipeline seconds per second of audio | Below 1 = faster than real time |
 
 Notes are generated from the reference transcript, so transcription errors don't blur the note score.
-The judge is the same model family that writes the notes, which can flatter them; 5 notes should also be checked by hand.
+The judge is the same model family that writes the notes, which can flatter them. The first version, asked only for "supported: yes or no",
+gave all 10 notes 100%. Reading 5 of them against the conversations (01, 04, 07, 08 and 10; done by another AI model, not by a clinician)
+showed 4 wrong facts and 2 missing key points that it had passed. The current judge has to quote its evidence, and finds all of them.
+After a change to the judge, `python -m eval.run_eval rejudge` scores the saved notes again.
 
 ## Results
 
 <!-- primock:start -->
-### PriMock57
+### PriMock57 (2026-12-28)
 
-Not run yet.
+| Metric | Value |
+|---|---|
+| dataset | PriMock57 |
+| consultations | 10 |
+| whisper | small |
+| medical prompt | True |
+| llm | gemini |
+| judge | gemini |
+| wer | 23.0% |
+| wer without fillers | 16.5% |
+| der | 19.7% |
+| role accuracy | 91.9% |
+| faithfulness | 95.7% |
+| unsupported facts per note | 0.50 |
+| key point recall | 90.0% |
+| real time factor | 0.39 |
+
+Raw results: `eval/results/primock_2026-12-28.json`
 <!-- primock:end -->
 
 <!-- hinglish:start -->
@@ -51,14 +72,38 @@ Not run yet.
 <!-- hinglish:end -->
 
 <!-- rag:start -->
-### Lab report Q&A
+### Lab report Q&A (2026-12-28)
 
-Not run yet.
+| Metric | Value |
+|---|---|
+| dataset | Lab report Q&A |
+| questions | 30 |
+| llm | gemini |
+| Scanned rows where the value was read correctly | 26 of 26 |
+| Scanned rows read perfectly, with unit and range | 26 of 26 |
+| Answer is in the retrieved excerpts | 25 of 25 |
+| Answered correctly | 25 of 25 |
+| Cited the excerpt with the value | 25 of 25 |
+| Said "not found" when it isn't in the reports | 5 of 5 |
+
+Raw results: `eval/results/rag_2026-12-28.json`
 <!-- rag:end -->
 
 ---
 
 ---
+
+## Speaker labels: the faster setting (28 Dec 2026)
+
+pyannote moves its 10 second window on by 10% each time; the app uses 20% (`DIARIZATION_STEP=0.2`), which is half the work.
+DER on four of the consultations above, with the same code:
+
+| Step | 01 | 03 | 08 | 09 | Mean |
+|---|---|---|---|---|---|
+| 0.1 (pyannote's default) | 21.4% | 14.9% | 24.8% | 20.5% | 20.4% |
+| 0.2 (the app) | 21.0% | 14.6% | 21.0% | 20.4% | 19.2% |
+
+So the faster setting costs nothing here.
 
 ## Early observation: Hinglish transcription settings (19 Nov 2026)
 

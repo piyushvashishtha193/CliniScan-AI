@@ -88,7 +88,7 @@ STOPWORDS = {
     "in", "at", "from", "to", "of", "my", "i",
 }
 
-CAPITALISED_NAME = r"(?-i:[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)"
+CAPITALISED_NAME = r"(?-i:[A-Z][a-z]{2,}(?:[ \t]+[A-Z][a-z]{2,})?)"
 # Report headers often write names in capitals ("Name : SUNITA SHARMA").
 REPORT_NAME = (r"(?-i:[A-Z][A-Za-z]+(?: (?!(?:Age|Sex|Gender|DOB|Ref|UHID|Date|Mobile|Phone)\b)"
                r"[A-Z][A-Za-z]+){0,2})")
@@ -363,6 +363,7 @@ def _trim_name_span(text, start, end):
     nothing name-like is left.
     """
     words = []
+    end = start + len(text[start:end].split("\n")[0])  # in a report the next line is something else ("Sunita Verma\nCollected")
     for m in re.finditer(r"\S+", text[start:end]):
         word = m.group().strip(".,?!;:")
         lower = word.lower()
@@ -414,6 +415,7 @@ def _listed_names(text):
 def _trim_lower_name(text, start, end, not_names=frozenset(STOPWORDS | NOT_NAMES), key=str.lower):
     """For lower-case names after "naam" or "Dr.": keep the words before the first function word."""
     words = []
+    end = start + len(text[start:end].split("\n")[0])
     for m in re.finditer(r"\S+", text[start:end]):
         if key(m.group()) in not_names:
             break

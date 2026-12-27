@@ -8,6 +8,9 @@ Self-recorded Hinglish clips (clip.wav + clip.txt with the exact Roman Hinglish
 reference transcript, side by side in one folder):
     python -m eval.run_eval hinglish --data data/hinglish
 
+Score the notes of the last PriMock57 run again, after a change to the judge (minutes, not an hour):
+    python -m eval.run_eval rejudge
+
 Lab report Q&A (made-up reports, some as poor scans, 30 questions):
     python -m eval.run_eval rag
 
@@ -22,6 +25,7 @@ from datetime import date
 from pathlib import Path
 
 from app.core.logging import setup_logging
+from app.schemas.soap import SOAPNote
 from app.services import diarization, notes, pipeline, redaction, transcription
 from eval import metrics, primock, rag_eval
 from eval.judge import judge_note
@@ -41,6 +45,8 @@ def run_primock(args):
     consultations = primock.load(args.data, limit=args.limit)
     whisper, diarizer, analyzer = load_models()
     rows = []
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    partial = RESULTS_DIR / "primock_partial.json"  # this takes about an hour: don't lose it all if one consultation fails
 
     for c in consultations:
         print(f"[{c.id}]", flush=True)
@@ -54,7 +60,8 @@ def run_primock(args):
             )
             row["pipeline_seconds"] = time.perf_counter() - start
         row["audio_seconds"] = result.transcription.duration
-        row["wer"] = metrics.wer(c.reference_text, result.transcription.text)
+        row["transcript"] = result.transcription.text
+        score_transcript(row, c)
         row["der"] = der(c.reference_turns, result.turns)
         row["role_accuracy"] = metrics.role_accuracy(
             [(u.start, u.end, u.speaker) for u in result.utterances], c.reference_turns
@@ -64,25 +71,57 @@ def run_primock(args):
             # Note written from the reference transcript, so STT errors don't blur the note score.
             try:
                 note = notes.generate_soap_note(c.reference_dialogue, provider=args.provider)
-                facts, points = judge_note(c.reference_dialogue, note.model_dump_json(), c.highlights,
-                                           provider=args.judge_provider)
-                row["faithfulness"], row["unsupported_facts"] = metrics.faithfulness(facts)
-                row["facts"] = len(facts)
-                row["key_point_recall"] = (sum(p["covered"] for p in points) / len(points)) if points else None
-                row["unsupported"] = [f["fact"] for f in facts if not f["supported"]]
+                row["note"] = note.model_dump()  # to check the judge by hand, and for rejudge
+                score_note(row, c, args.judge_provider)
             except Exception as e:
                 row["note_error"] = str(e)
         print("   " + ", ".join(f"{k}={v:.3f}" for k, v in row.items() if isinstance(v, float)), flush=True)
         rows.append(row)
+        partial.write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
 
-    summary = {
+    settings = {"whisper": transcription.WHISPER_MODEL_SIZE, "medical_prompt": not args.no_prompt, "llm": args.provider,
+                "judge": args.judge_provider}
+    save("primock", primock_summary(rows, settings), rows)
+    partial.unlink()
+
+
+def score_transcript(row, consultation):
+    row["wer"] = metrics.wer(consultation.reference_text, row["transcript"])
+    row["wer_without_fillers"] = metrics.wer(consultation.reference_text, row["transcript"], metrics.meaning)
+
+
+def score_note(row, consultation, provider):
+    """Judge the note in this row against the reference transcript and add the scores."""
+    note = SOAPNote.model_validate(row["note"]).model_dump_json(exclude={"disclaimer"})
+    facts, points = judge_note(consultation.reference_dialogue, note, consultation.highlights, provider=provider)
+    row["faithfulness"], row["unsupported_facts"] = metrics.faithfulness(facts)
+    row["facts"] = len(facts)
+    row["key_point_recall"] = (sum(p["covered"] for p in points) / len(points)) if points else None
+    row["unsupported"] = [f"{f['section']}: {f['fact']}" for f in facts if not f["supported"]]
+    row["missed_key_points"] = [p["point"] for p in points if not p["covered"]]
+
+
+def run_rejudge(args):
+    last = max(RESULTS_DIR.glob("primock_2*.json"), default=None)
+    if last is None:
+        raise SystemExit("No PriMock57 results yet: run primock first.")
+    saved = json.loads(last.read_text(encoding="utf-8"))
+    consultations = {c.id: c for c in primock.load(args.data)}
+    for row in saved["rows"]:
+        if row.get("note"):
+            score_note(row, consultations[row["id"]], args.judge_provider)
+            print(f"[{row['id']}] {row['unsupported_facts']} of {row['facts']} facts unsupported, key points {row['key_point_recall']:.0%}", flush=True)
+    settings = {k: saved["summary"][k] for k in ("whisper", "medical_prompt", "llm")} | {"judge": args.judge_provider}
+    save("primock", primock_summary(saved["rows"], settings), saved["rows"])
+
+
+def primock_summary(rows, settings):
+    return {
         "dataset": "PriMock57",
         "consultations": len(rows),
-        "whisper": transcription.WHISPER_MODEL_SIZE,
-        "medical_prompt": not args.no_prompt,
-        "llm": args.provider,
-        "judge": args.judge_provider,
+        **settings,
         "wer": metrics.mean(r["wer"] for r in rows),
+        "wer_without_fillers": metrics.mean(r.get("wer_without_fillers") for r in rows),
         "der": metrics.mean(r["der"] for r in rows),
         "role_accuracy": metrics.mean(r["role_accuracy"] for r in rows),
         "faithfulness": metrics.mean(r.get("faithfulness") for r in rows),
@@ -90,7 +129,6 @@ def run_primock(args):
         "key_point_recall": metrics.mean(r.get("key_point_recall") for r in rows),
         "real_time_factor": sum(r["pipeline_seconds"] for r in rows) / max(sum(r["audio_seconds"] for r in rows), 1),
     }
-    save("primock", summary, rows)
 
 
 def der(reference_turns, hypothesis_turns, collar=0.25):
@@ -147,7 +185,7 @@ def save(name, summary, rows):
     print(f"\nSaved {out}")
     table = markdown_table(summary)
     print(table)
-    write_section(name, f"### {summary['dataset']} ({date.today().isoformat()})\n\n{table}\n\nRaw results: `{out}`")
+    write_section(name, f"### {summary['dataset']} ({date.today().isoformat()})\n\n{table}\n\nRaw results: `{out.as_posix()}`")
 
 
 def markdown_table(summary):
@@ -161,7 +199,7 @@ def markdown_table(summary):
     return "\n".join(lines)
 
 
-PERCENT = {"wer", "der", "role_accuracy", "faithfulness", "key_point_recall"}
+PERCENT = {"wer", "wer_without_fillers", "der", "role_accuracy", "faithfulness", "key_point_recall"}
 
 
 # ---------- Lab report Q&A ----------
@@ -217,6 +255,11 @@ def main():
     p.add_argument("--no-prompt", action="store_true", help="transcribe without the medical vocabulary prompt")
     p.add_argument("--skip-notes", action="store_true", help="only STT and diarization metrics")
     p.set_defaults(func=run_primock)
+
+    j = sub.add_parser("rejudge", help="score the notes of the last primock run again")
+    j.add_argument("--data", default="data/primock57")
+    j.add_argument("--judge-provider", default="gemini")
+    j.set_defaults(func=run_rejudge)
 
     h = sub.add_parser("hinglish", help="WER/CER with and without the medical prompt on your own clips")
     h.add_argument("--data", default="data/hinglish")

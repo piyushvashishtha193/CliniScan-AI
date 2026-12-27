@@ -102,3 +102,9 @@ def test_rag_eval_runs_end_to_end(tmp_path, monkeypatch):
     assert len(rows) == 30 and values == total and exact > 0
     absent = [r for r in rows if r["expected"] == rag_eval.NOT_FOUND]
     assert all(r["correct"] for r in absent) and not any(r["correct"] for r in rows if r not in absent)
+
+
+def test_wer_without_fillers():
+    reference, heard = "Um, OK. Uh, I've had diarrhoea <UNSURE>for</UNSURE> three days.", "Okay, I've had diarrhea for two days."
+    assert metrics.wer(reference, heard, metrics.meaning) == 1 / 7  # only "two" for "three"
+    assert metrics.wer(reference, heard) > 0.5

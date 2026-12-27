@@ -162,3 +162,13 @@ def test_masking_check_stays_good():
     names, hidden = masking_eval.run(None)  # without spaCy, so the lists and phrases alone
     assert all(ok >= total - 3 for ok, total, *_ in names.values()), names
     assert sum(len(words) for words in hidden.values()) <= 1, hidden
+
+
+def test_a_name_ends_with_its_line():
+    """Regression: an answer about a report said "The MCV value for Sunita Verma Collected"."""
+    from app.services.redaction import _trim_lower_name, _trim_name_span
+
+    text = "Sunita Verma\nCollected 20 Nov"
+    assert _trim_name_span(text, 0, 22) == _trim_lower_name(text, 0, 22) == (0, 12)
+    assert Redactor().redact("Patient: Sunita Verma\nCollected: 20 Nov") == "Patient: <PERSON_1>\nCollected: 20 Nov"
+    assert Redactor().redact("Mrs. Sunita\nCollected today") == "Mrs. <PERSON_1>\nCollected today"
