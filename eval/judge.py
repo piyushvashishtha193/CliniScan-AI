@@ -23,7 +23,7 @@ Assume there are some.
    - "supported": true only if the quote really says the same. It is false if the note
      * puts something in "plan" (advice, medicines, tests, follow-up) that the DOCTOR did not recommend: what the patient already does,
        or something the doctor only mentioned or was polite about, is not advice
-     * changes a dose, a frequency ("regular" is not "as needed"), a duration, a side, a date or how sure the doctor was
+     * changes a dose (also when dose and frequency together give more or less per day than the doctor said), a frequency ("regular" is not "as needed"), a duration, a side, a date or how sure the doctor was
      * adds a detail that nobody said
 2. For each item in KEY POINTS (written by the real doctor) copy the words of the NOTE that cover it into "note_quote", or "" if the
    note doesn't have it. "covered" is true when the note says the same in its own words. It is false when a part of the item is missing
@@ -80,6 +80,6 @@ def judge_note(dialogue, note_json, key_points, provider="gemini"):
         found = quoted(str(f.get("quote") or ""), doctor if plan else dialogue)  # a plan is what the doctor said
         facts.append({"fact": f.get("fact", ""), "section": f.get("section", ""), "quote": f.get("quote", ""),
                       "supported": bool(f.get("supported")) and found})
-    points = [{"point": p.get("point", ""), "covered": bool(p.get("covered")) and quoted(str(p.get("note_quote") or ""), note_json)}
-              for p in data.get("key_points", [])]
+    points = [] if not any(key_points) else [{"point": p.get("point", ""), "covered": bool(p.get("covered")) and quoted(str(p.get("note_quote") or ""), note_json)}
+              for p in data.get("key_points", []) if p.get("point")]
     return facts, points

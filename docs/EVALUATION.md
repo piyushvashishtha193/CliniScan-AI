@@ -57,9 +57,9 @@ After a change to the judge, `python -m eval.run_eval rejudge` scores the saved 
 | wer without fillers | 16.5% |
 | der | 19.7% |
 | role accuracy | 91.9% |
-| faithfulness | 95.7% |
-| unsupported facts per note | 0.50 |
-| key point recall | 90.0% |
+| faithfulness | 98.2% |
+| unsupported facts per note | 0.30 |
+| key point recall | 90.7% |
 | real time factor | 0.39 |
 
 Raw results: `eval/results/primock_2026-12-28.json`
@@ -92,6 +92,22 @@ Raw results: `eval/results/rag_2026-12-28.json`
 ---
 
 ---
+
+## Notes: only what the doctor said (28 Dec 2026)
+
+The first run had 5 wrong facts in 130, all in the plan: "eat light foods", "rest" and "continue vaping" were things the patient
+already did, and "regular" had become "as needed" for two medicines. Now the model first copies the doctor's own instructions, and builds
+the plan only from those (`doctor_orders` in `app/services/notes.py`).
+
+| Test | Before | After |
+|---|---|---|
+| Notes with one of these mistakes, 4 consultations written 4 times each | 3 of 16 | 0 of 16 |
+| Wrong facts, consultations 1-10 (used to improve the prompt) | 5 of 130 | 3 of 156 |
+| Wrong facts, consultations 11-30 (not used) | 6 of 362 | 6 of 343 |
+
+On the 20 others the mistake didn't happen before either, so there the change made no difference. Read by hand, most of those 12 were the judge
+being too strict. The first attempt at this fix doubled two doses ("two tablets a day" became "2 tablets, twice a day"), so the prompt now
+says what a dose is, and every dose in the 30 notes was compared with the doctor's words.
 
 ## Speaker labels: the faster setting (28 Dec 2026)
 

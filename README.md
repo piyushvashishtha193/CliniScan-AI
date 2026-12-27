@@ -60,11 +60,11 @@ Measured on 28 December 2026 with Whisper `small` on a GTX 1650 and `gemini-3.1-
 | The same without "um" and "uh", and with "ok" = "okay" | 16.5% (13–20%) |
 | Time given to the wrong speaker, missed or added (DER) | 19.7% (13–24%) |
 | Speech time with the right Doctor/Patient label | 91.9% (88–97%) |
-| Facts in the note that the conversation supports | 95.7% per note; 5 of 130 facts were wrong |
-| Real doctor's key points that are in the note | 90.0% |
+| Facts in the note that the conversation supports | 98.2% per note; 3 of 156 facts were wrong |
+| Real doctor's key points that are in the note | 90.7% |
 | Speed | 1 minute of audio takes 23 seconds |
 
-The 5 wrong facts are all in the plan: three times something the patient already did became advice ("eat light foods", "rest", "continue vaping"), and "regular" became "as needed" for two medicines. This is why a note stays a draft until the doctor approves it. Notes were written from the reference transcripts, so these scores don't include speech-to-text mistakes. The judge is also Gemini; it has to quote its evidence, and a separate check of 5 notes against the conversations, by another AI model and not by a clinician, found the same mistakes.
+Notes were written from the reference transcripts, so these scores don't include speech-to-text mistakes. The note prompt was improved on these 10 consultations; on 20 others, 337 of 343 facts were supported. Before that, something the patient already did could become the doctor's advice ("continue vaping"): in 3 of 16 notes, now in 0 of 16. Mistakes still happen, which is why a note stays a draft until the doctor approves it. The judge is also Gemini, and it has to quote its evidence. It was checked against 5 notes that another AI model, not a clinician, had read next to the conversations.
 
 **30 questions on lab reports**: 25 of 25 answered correctly with the right source, 5 of 5 "not found" when the value wasn't there, and 26 of 26 rows read correctly from poor scans. These are made-up reports in one simple layout, so real ones will be harder.
 

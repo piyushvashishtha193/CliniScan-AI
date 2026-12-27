@@ -31,6 +31,18 @@ def test_valid_json_becomes_soap_note(monkeypatch):
     assert note.disclaimer.startswith("AI-generated draft")
 
 
+def test_the_doctors_instructions_come_before_the_plan(monkeypatch):
+    """Regression: "I've got a vaporiser" became "advice: continue vaping". The model copies the doctor's instructions first."""
+    prompts = []
+    reply = {"doctor_orders": ["CBC test karwa lijiye."], **VALID}
+    monkeypatch.setattr(llm, "generate", lambda prompt, **k: prompts.append((prompt, k["schema"])) or json.dumps(reply))
+    note = notes.generate_soap_note(TRANSCRIPT)
+    prompt, schema = prompts[0]
+    assert list(schema.model_json_schema()["properties"])[0] == "doctor_orders" and "disclaimer" not in schema.model_fields
+    assert prompt.index('"doctor_orders": {') < prompt.index('"plan": {')
+    assert "doctor_orders" not in note.model_dump() and note.disclaimer
+
+
 def test_invalid_reply_is_retried_with_the_error(monkeypatch):
     prompts = []
 

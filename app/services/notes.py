@@ -4,7 +4,7 @@ import json
 import logging
 import re
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError, create_model
 
 from app.schemas.soap import SOAPNote
 from app.services import llm, redaction
@@ -21,11 +21,18 @@ in English, Hindi or Hinglish; write the note in clear clinical English.
 Rules:
 - Use ONLY information stated in the transcript. Do NOT invent symptoms, findings,
   diagnoses, medications, doses or advice.
-- If something was not discussed, leave that list empty or the field null.
+- If something was not discussed, leave that list empty or the field null. Don't write "none" or "not reported".
 - Vitals and examination findings go in "objective" only if they were said aloud.
 - A diagnosis goes in "assessment" only if the doctor stated it or clearly implied it.
 - Medicines the patient already took go in subjective.current_medications;
   medicines the doctor prescribes go in plan.medications.
+- Start with "doctor_orders": copy, word for word, each sentence in which the DOCTOR tells the patient what to take, do or avoid,
+  which test to have, or when to come back. Leave out questions, and polite or encouraging remarks about what the patient already does.
+- Everything in "plan" must come from "doctor_orders". What the patient already does, eats or takes belongs in "subjective".
+- "dose" is what is taken at ONE time, "frequency" is how many times. "Two tablets a day, one in the morning and one at night" is
+  dose "1 tablet", frequency "twice a day", never 2 tablets twice a day. When the doctor corrects a dose, write only the last version.
+- Write how often and how long the way the doctor said it, and leave it null if it wasn't said: "regular" is not "as needed".
+- Illnesses that a family member has go in subjective.past_history, as "Family: ...". Leave out what was only asked about.
 - Keep placeholders like <PERSON_1> or <PHONE_1> exactly as they are.
 
 Return JSON only, matching this schema:
@@ -36,16 +43,22 @@ Transcript:
 """
 
 
+# What the LLM fills in: the doctor's own instructions first, then the note. Writing them down first keeps the plan to what the
+# doctor said: without it, "I've got a vaporiser" and "I wish you all the best" became "advice: continue vaping".
+NoteDraft = create_model("NoteDraft", doctor_orders=(list[str], Field(default=[], description="The doctor's own sentences, copied")),
+                         **{name: (field.annotation, field) for name, field in SOAPNote.model_fields.items() if name != "disclaimer"})
+
+
 def generate_soap_note(transcript, provider=None):
     """Return a validated SOAPNote. Raises if the LLM can't produce one."""
-    schema = json.dumps(SOAPNote.model_json_schema(), indent=1)
+    schema = json.dumps(NoteDraft.model_json_schema(), indent=1)
     prompt = PROMPT.format(schema=schema, transcript=transcript)
 
     last_error = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        reply = llm.generate(prompt, stage="llm_soap", json_mode=True, schema=SOAPNote, provider=provider)
+        reply = llm.generate(prompt, stage="llm_soap", json_mode=True, schema=NoteDraft, provider=provider)
         try:
-            return SOAPNote.model_validate_json(_strip_fences(reply))
+            return SOAPNote.model_validate_json(_strip_fences(reply))  # doctor_orders has done its work and is dropped
         except ValidationError as e:
             last_error = e
             logger.warning("SOAP note failed validation (attempt %d): %s", attempt, e)

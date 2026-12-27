@@ -10,6 +10,7 @@ reference transcript, side by side in one folder):
 
 Score the notes of the last PriMock57 run again, after a change to the judge (minutes, not an hour):
     python -m eval.run_eval rejudge
+    python -m eval.run_eval rejudge --new-notes      (write the notes again first, after a change to the note prompt)
 
 Lab report Q&A (made-up reports, some as poor scans, 30 questions):
     python -m eval.run_eval rag
@@ -109,6 +110,8 @@ def run_rejudge(args):
     consultations = {c.id: c for c in primock.load(args.data)}
     for row in saved["rows"]:
         if row.get("note"):
+            if args.new_notes:
+                row["note"] = notes.generate_soap_note(consultations[row["id"]].reference_dialogue, provider=args.provider).model_dump()
             score_note(row, consultations[row["id"]], args.judge_provider)
             print(f"[{row['id']}] {row['unsupported_facts']} of {row['facts']} facts unsupported, key points {row['key_point_recall']:.0%}", flush=True)
     settings = {k: saved["summary"][k] for k in ("whisper", "medical_prompt", "llm")} | {"judge": args.judge_provider}
@@ -259,6 +262,8 @@ def main():
     j = sub.add_parser("rejudge", help="score the notes of the last primock run again")
     j.add_argument("--data", default="data/primock57")
     j.add_argument("--judge-provider", default="gemini")
+    j.add_argument("--provider", default="gemini", help="LLM for the new notes")
+    j.add_argument("--new-notes", action="store_true", help="write the notes again before judging them")
     j.set_defaults(func=run_rejudge)
 
     h = sub.add_parser("hinglish", help="WER/CER with and without the medical prompt on your own clips")
