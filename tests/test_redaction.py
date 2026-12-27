@@ -135,3 +135,7 @@ def test_medical_numbers_near_a_phone_stay_visible():
     for line in ("Sugar 140 150 160 170", "Phone karna, date 27-12-2026", "Mobile: 9829045127 Platelets 150000 - 450000 WBC 4000 - 11000",
                  "Phone par bataya ki weight 72, height 165"):
         assert Redactor().redact(line).replace("<PHONE_1>", "9829045127") == line
+
+
+def test_name_in_lower_case_is_masked_with_hain_too():
+    assert Redactor().redact("namaste doctor, mera naam sunita varma hain, mujhe bukhaar hai") == "namaste doctor, mera naam <PERSON_1> hain, mujhe bukhaar hai"

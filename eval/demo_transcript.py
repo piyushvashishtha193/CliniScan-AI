@@ -15,27 +15,28 @@ from dataclasses import asdict, astuple
 from datetime import date
 
 from app.api.models import models
-from app.core.config import WHISPER_MODEL_SIZE
-from app.services import diarization, pipeline
+from app.services import diarization, pipeline, transcription
 
-RECORDINGS = {  # recording: (saved transcript, language, source)
-    "demo_consultation.wav": ("demo_transcript.json", "en",
+# recording: (saved transcript, Whisper model, language, source). "medium" hears Hindi better than the app's default "small"
+# ("dawai se allergy" was "dabahi salar ji") but takes about four times as long.
+RECORDINGS = {
+    "demo_consultation.wav": ("demo_transcript.json", "small", "en",
                               "PriMock57 by Babylon Health, CC BY 4.0, https://github.com/babylonhealth/primock57"),
-    "demo_hinglish.wav": ("demo_hinglish.json", "hi", "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)"),
+    "demo_hinglish.wav": ("demo_hinglish.json", "medium", "hi", "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)"),
 }
 
 
 def save(name):
-    out, language, source = RECORDINGS[name]
+    out, size, language, source = RECORDINGS[name]
     audio, out = f"samples/{name}", f"samples/{out}"
-    result, utterances, turns, warnings = pipeline.listen(audio, models.whisper, models.diarizer, language=language)
+    result, utterances, turns, warnings = pipeline.listen(audio, transcription.load_model(size), models.diarizer, language=language)
     if warnings or not turns:
         raise SystemExit(f"Not saved, because there are no speaker labels: {warnings}")
     saved = {
         "audio": audio,
         "source": source,
         "made_on": date.today().isoformat(),
-        "models": [f"faster-whisper {WHISPER_MODEL_SIZE}", diarization.MODEL_ID],
+        "models": [f"faster-whisper {size}", diarization.MODEL_ID],
         "language": result.language, "language_probability": round(result.language_probability, 3), "duration": result.duration,
         "utterances": [asdict(u) for u in utterances],
         "turns": [astuple(t) for t in turns],

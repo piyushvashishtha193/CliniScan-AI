@@ -50,17 +50,17 @@ def test_names_in_a_saved_transcript_are_masked(fake_llm, tmp_path):
 
 def test_hinglish_visit_hides_the_name_and_the_phone_number(fake_llm):
     said = json.loads(HINGLISH.read_text(encoding="utf-8"))["utterances"]
-    assert "Sunita Varma" in " ".join(u["text"] for u in said)  # Whisper's spelling
+    assert "sunita varma" in " ".join(u["text"] for u in said)  # Whisper's spelling
     result = pipeline.run_transcript(HINGLISH, patient_name="Sunita Verma")
-    assert {"PERSON", "PHONE"} <= set(result.redaction.counts)
+    assert result.redaction.counts == {"PERSON": 1, "PHONE": 1}  # and no everyday word is taken for a name
     [phone] = [v for tag, v in result.redaction.mapping.items() if tag.startswith("<PHONE")]
-    assert not any(secret in prompt for prompt in fake_llm for secret in ("Sunita", "Varma", phone))
+    assert not any(secret in prompt for prompt in fake_llm for secret in ("sunita", "varma", phone))
     assert "130 by 80" in fake_llm[-1] and "etformin 500" in fake_llm[-1]  # medical numbers stay
 
 
-@pytest.mark.parametrize("sex, voice, language", [
-    ("F", "Hinglish, woman", "hi"), ("M", "English, man", "en"), ("Other", "Hinglish, woman", "hi"), (None, "Hinglish, woman", "hi")])
-def test_page_offers_only_the_demo_visit(fake_llm, monkeypatch, tmp_path, sex, voice, language):
+@pytest.mark.parametrize("sex, about, language", [
+    ("F", "in Hinglish", "hi"), ("M", "in English", "en"), ("Other", "in Hinglish", "hi"), (None, "in Hinglish", "hi")])
+def test_page_offers_only_the_demo_visit(fake_llm, monkeypatch, tmp_path, sex, about, language):
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
@@ -87,8 +87,8 @@ def test_page_offers_only_the_demo_visit(fake_llm, monkeypatch, tmp_path, sex, v
     assert "processed earlier" in " ".join(i.value for i in app.info)
     assert not app.get("audio_input") and not app.get("file_uploader") and not app.tabs
 
-    [recording] = [g for g in app.get("button_group") if g.label == "Recording"]
-    assert recording.value in (voice, [voice])  # the voice fits the patient
+    page = " ".join(m.value for m in app.markdown)
+    assert about in page and not app.get("button_group")  # the voice fits the patient, and there is nothing to switch
     assert "Write the note from this visit" in {b.label for b in app.button}
     app.session_state["use_demo"] = app.session_state["intake"]  # what the button does; AppTest goes back to Home on a click
     app.session_state["go_to"] = "consultation"

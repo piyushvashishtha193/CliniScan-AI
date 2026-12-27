@@ -3,7 +3,7 @@
  "source": "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)",
  "made_on": "2026-12-27",
  "models": [
-  "faster-whisper small",
+  "faster-whisper medium",
   "pyannote/speaker-diarization-community-1"
  ],
  "language": "hi",
@@ -13,92 +13,92 @@
   {
    "speaker": "SPEAKER_01",
    "start": 0.0,
-   "end": 3.3,
-   "text": "Namaste, beti hai. Bata hiye, kya problem hai?"
+   "end": 3.82,
+   "text": "namaste, bet hi hain, bataai hi hain, kya problem hain?"
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 4.02,
-   "end": 13.08,
-   "text": "Namaste Doctor, mera naam Sunita Varma hai, mujhe 2 hafta se bahut kamzori lag rahi hai. Aur baar baar pyaas lagti hai."
+   "start": 4.18,
+   "end": 13.7,
+   "text": "namaste doctor, mera naam sunita varma hain, mujhe do hafte se bahut kamzori lag rahi hain, aur baar baar pyaas lagti hain."
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 13.68,
-   "end": 16.34,
-   "text": "Aapko raad ko peshap ke liye kitni baar uthnap rata hai?"
+   "start": 13.72,
+   "end": 16.74,
+   "text": "aapko raat ko peshaaip ke le kitni baar uthna parta hain?"
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 16.84,
-   "end": 20.42,
-   "text": "3 -4 baar. Aur vazhan bhi thoda kam ho gaya hai."
+   "start": 16.74,
+   "end": 21.2,
+   "text": "teen chaar baar, aur vajan bhi tora kam ho gaya hain."
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 21.1,
-   "end": 23.74,
-   "text": "Aapko sugar hai na, kaunsi dabahi chal rahi hai?"
+   "start": 21.2,
+   "end": 24.06,
+   "text": "aapko sugar hain na? kaun si dawai chal rahi hain?"
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 24.22,
-   "end": 30.9,
-   "text": "Haa, metformin 500, din mein 2 baar. Lekin pichle maine, main kahi baar leena bhul gayi."
+   "start": 24.34,
+   "end": 30.88,
+   "text": "haan, metformin 500, din mein do baar, lekin pichhle mahine mein kahi baar lena bul gai."
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 31.46,
-   "end": 32.68,
-   "text": "Kisi dabahi salar ji hai?"
+   "start": 31.64,
+   "end": 33.12,
+   "text": "kisi dawai se allergy hain?"
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 33.4,
-   "end": 36.66,
-   "text": "Haa, penicillin se. Shareer par rash ho jaate hai."
+   "start": 33.12,
+   "end": 37.5,
+   "text": "haan, penicillin se, sharir par rash ho jaate hain."
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 37.34,
-   "end": 39.4,
-   "text": "Bukhar, chakkar, yaa sine mein tarda?"
+   "start": 37.52,
+   "end": 40.02,
+   "text": "bukhaar, chakkar, ya sine mein dard?"
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 40.06,
-   "end": 41.9,
-   "text": "Nahi, bas thakan rehti hai."
+   "start": 40.16,
+   "end": 42.62,
+   "text": "nahi, bas thakaan rahti hain."
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 42.6,
-   "end": 56.44,
-   "text": "Aapka BP, 130 by 80 hai. Lakta hai sugar control mein nahi hai. Metformin 500 roze 2 baar liye jaye khaane ke baad. HbA1c aur fasting sugar ka test kar baal liye jaye. Metha kum ke jaye aur roze 30 minute walk ke jaye."
+   "start": 42.66,
+   "end": 56.36,
+   "text": "aapka BP 130 by 80 hai, lagta hai, sugar control mein nahi hai. metformin 500, roj do baar lejie, khaane ke baad. HbA1c aur fasting sugar ka test kar va lijie. meetha kam kije, aur roj 30 minute walk kije."
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 56.68,
-   "end": 59.78,
-   "text": "Thi ke, doctor. Report aane par phone karu?"
+   "start": 56.9,
+   "end": 60.32,
+   "text": "theek hai doctor, report aane par phone karun?"
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 60.34,
-   "end": 61.68,
-   "text": "Haa, aapna phone number tha dijaye."
+   "start": 60.32,
+   "end": 62.22,
+   "text": "haan, apna phone number pata dijie."
   },
   {
    "speaker": "SPEAKER_00",
-   "start": 62.38,
-   "end": 66.38,
-   "text": "9 -8 -7 -6 -5 -4 -3 -2 -1 -0 -1."
+   "start": 62.62,
+   "end": 66.34,
+   "text": "9 8 7 6 5 4 3 2 1 0"
   },
   {
    "speaker": "SPEAKER_01",
-   "start": 66.68,
-   "end": 68.86,
-   "text": "Thi ke, ek hafte baad report lekar hai."
+   "start": 67.18,
+   "end": 69.04,
+   "text": "theek hai, ek hafte baad report lekar aaie."
   }
  ],
  "turns": [

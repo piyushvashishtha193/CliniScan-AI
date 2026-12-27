@@ -129,7 +129,7 @@ INDIAN_PATTERNS = [
     # strong "naam ... hai" frame; the value is trimmed at function words.
     ("PERSON_LOWER", re.compile(
         r"\b(?:mera|meri|mere|patient\s+ka|inka|unka|beti\s+ka|bete\s+ka)\s+naam\s+"
-        r"(?P<value>[a-z]{3,}(?:\s+[a-z]{3,})?)\s+(?:hai|h)\b",
+        r"(?P<value>[a-z]{3,}(?:\s+[a-z]{3,})?)\s+(?:hai|hain|h)\b",
     )),
     ("PERSON", re.compile(r"\b(?:Mr|Mrs|Ms|Shri|Smt|Kumari)\.?\s+(?P<value>" + CAPITALISED_NAME + ")")),
     ("PERSON", re.compile(r"\b(?:patient\s*)?name\s*[:\-]\s*(?:(?:Mr|Mrs|Ms|Shri|Smt|Kumari|Baby|Master)\.?\s+)?"

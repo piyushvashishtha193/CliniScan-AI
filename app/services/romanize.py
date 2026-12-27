@@ -34,9 +34,39 @@ NASALS = {"ं", "ँ"}
 # Everyday words whose usual Hinglish spelling the rules don't produce.
 COMMON = {
     "में": "mein", "मैं": "main", "हैं": "hain", "नहीं": "nahi", "जी": "ji", "ठीक": "theek", "तीन": "teen",
-    "साहब": "sahab", "डॉक्टर": "doctor", "दवाई": "dawai", "दवा": "dawa", "एलर्जी": "allergy",
+    "साहब": "sahab", "दवाई": "dawai", "दवा": "dawa", "रात": "raat", "हफ्ता": "hafta", "हफ्ते": "hafte", "हफते": "hafte",
+    "महीने": "mahine", "महिने": "mahine", "मीठा": "meetha", "कमजोरी": "kamzori", "कम्जोरी": "kamzori", "चक्कर": "chakkar", "चकर": "chakkar",
+    # How Whisper often mishears short everyday words ("ठीक है" -> "तीके", "दवाई" -> "दबाई").
+    "दबाई": "dawai", "तीके": "theek hai", "ठीके": "theek hai", "तीक": "theek", "थीक": "theek", "दर्थ": "dard", "दर्ध": "dard", "मीथा": "meetha",
+}
+# English words that Whisper writes in Hindi letters: how they sound -> how doctors write them. Without this
+# "एलर्जी" and "आलर्जी" came out as "elarji" and "aalarji". Only listed sounds are replaced, never the nearest
+# match: turning one medicine into another would be worse than an odd spelling.
+ENGLISH = {
+    "allergy": "elarji alarji", "doctor": "doktar daktar", "patient": "peshent", "problem": "problam prablam", "sugar": "shugar",
+    "control": "kantrol kontrol", "BP": "bipi", "by": "bhaay baay", "test": "test", "report": "riport report", "phone": "phon fon",
+    "number": "nambar nammar nombar", "fasting": "phaasting faasting", "minute": "minat mint minit", "walk": "vok", "fever": "phivar fivar",
+    "cough": "kauph kauf koph", "body": "bodi", "headache": "hedek", "throat": "throt trot", "red": "red", "chest": "chest",
+    "clear": "kliyar klir kliar", "viral": "vaayral vaairal", "infection": "imphekshan inphekshan infekshan", "rash": "raish resh",
+    "follow": "pholo folo", "tablet": "taiblet teblet", "capsule": "kaipsul", "syrup": "sirap", "injection": "injekshan",
+    "pressure": "preshar", "thyroid": "thaayroid thaairoid thaayraaid", "blood": "blad", "urine": "yurin", "weakness": "viknes", "acidity": "esiditi",
+    "vomiting": "vomiting vomting", "motion": "moshan", "operation": "opareshan opreshan", "diabetes": "daayabitij daayabitiz daaybitij daaybitiz", "oxygen": "oksijan",
+    "metformin": "metphormin metformin metphomin metfomin", "penicillin": "penisilin penesilin painesilin", "paracetamol": "pairaasitaamol pairaasitamol",
+    "Dolo": "dolo", "Crocin": "krosin", "azithromycin": "ejithromaaisin ejithromaysin", "amoxicillin": "emoksisilin", "insulin": "insulin",
+    "pantoprazole": "paintoprajol paintopraajol", "amlodipine": "emlodipin", "cetirizine": "sitrijin setirijin", "ibuprofen": "aaibuprophen",
+    "aspirin": "espirin",
 }
 DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def _sound(word):
+    """One key for spellings that sound the same: "taist" and "test", "aalarji" and "alarji"."""
+    for a, b in (("aa", "a"), ("ai", "e"), ("au", "o"), ("ph", "f")):
+        word = word.replace(a, b)
+    return word
+
+
+BY_SOUND = {_sound(form): english for english, forms in ENGLISH.items() for form in forms.split()}
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 WORD = re.compile(r"[\u0900-\u0963\u0970-\u097F]+")
 
@@ -52,7 +82,11 @@ def romanize(text):
     text = text.translate(DIGITS).replace("।", ".").replace("॥", ".")
     for composed, decomposed in PRECOMPOSED.items():
         text = text.replace(composed, decomposed)
-    return WORD.sub(lambda m: COMMON.get(m.group()) or _word(m.group()), text)
+    return WORD.sub(lambda m: COMMON.get(m.group()) or _english(_word(m.group())), text)
+
+
+def _english(word):
+    return BY_SOUND.get(_sound(word), word)
 
 
 def _units(word):

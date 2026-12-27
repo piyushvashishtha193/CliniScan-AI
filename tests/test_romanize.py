@@ -1,4 +1,5 @@
-from app.services.romanize import has_devanagari, romanize
+from app.services.redaction import HINGLISH_WORDS, STOPWORDS
+from app.services.romanize import BY_SOUND, ENGLISH, _sound, has_devanagari, romanize
 
 
 def test_romanize_hinglish():
@@ -9,6 +10,21 @@ def test_romanize_hinglish():
 
 def test_mixed_text_digits_and_roman_pass_through():
     assert romanize("Dolo 650 दिन में तीन बार") == "Dolo 650 din mein teen baar"
-    assert romanize("फ़ोन ९८२९० ४५१२७") == "fon 98290 45127"
+    assert romanize("फ़ोन ९८२९० ४५१२७") == "phone 98290 45127"
     assert romanize("No Hindi here") == "No Hindi here"
     assert not has_devanagari("abc") and has_devanagari("abc है")
+
+
+def test_english_words_in_hindi_letters_get_their_english_spelling():
+    assert romanize("किसी दबाई से आलर्जी है? हाँ, पेनेसिलिन से।") == "kisi dawai se allergy hai? haan, penicillin se."
+    assert romanize("बीपी 130 भाय 80 है, शुगर कंट्रोल में नहीं") == "BP 130 by 80 hai, sugar control mein nahi"
+    assert romanize("मेट्फोमिन 500, टैस्ट, रिपॉर्ट, फोन नम्मर") == "metformin 500, test, report, phone number"
+
+
+def test_unknown_medicines_are_never_turned_into_known_ones():
+    assert romanize("मेटोप्रोलोल") not in ENGLISH and romanize("एमिकासिन") not in ENGLISH
+
+
+def test_everyday_hindi_words_are_left_alone():
+    changed = {w: BY_SOUND[_sound(w)] for w in HINGLISH_WORDS | STOPWORDS if BY_SOUND.get(_sound(w), w) != w}
+    assert changed == {}

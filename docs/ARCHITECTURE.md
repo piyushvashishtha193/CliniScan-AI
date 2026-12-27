@@ -40,7 +40,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 
 | Area | Choice | Reason | Trade-off |
 |---|---|---|---|
-| Speech-to-text | Faster-Whisper `small`, int8 | Runs on a 4 GB GPU; much faster than reference Whisper | `medium` is more accurate on Hindi but ~4x slower and stayed in Devanagari |
+| Speech-to-text | Faster-Whisper `small`, int8 | Runs on a 4 GB GPU; much faster than reference Whisper | `medium` is more accurate on Hindi but ~4x slower; it writes Devanagari, and after conversion to lower-case Roman the masking misses more names |
 | Hinglish | `language="hi"` + a short Roman-Hinglish prompt with English drug/symptom names | Without it, drug names came out as garbled Devanagari | Can still change the meaning of short replies |
 | Speaker labels | Word-level overlap with pyannote's exclusive turns | Whisper often puts a question and its answer in one segment | Overlapping speech goes to one speaker |
 | Speaker settings | At least 2 speakers; pyannote's window moves 2 s at a time instead of 1 s | Two similar voices were merged into one; speaker labels were most of the waiting time on a CPU | A recording of one person is split in two |
@@ -52,7 +52,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | Choosing the patient | *New consultation* always starts by asking for the patient, unless opened from a patient's page | A visit can't land in the previous patient's record by accident | One more click |
 | Loading models | One registry (`app/api/models.py`) for the UI and the API; the UI loads them in a background thread | The page is usable while Whisper and pyannote load | First recording may still wait for them |
 | Patient instructions | Generated on request from the approved note only, in Hinglish or English; every name found in the transcript is masked first; cleared if the note is edited later | Patients take home something they understand, never with a stale dose | One more LLM call |
-| Script | Devanagari converted to Roman Hinglish after Whisper (rules + schwa deletion), Devanagari name rules kept as a backup | Masking rules, note prompt and doctor all see one script | Spellings are approximate ("bukhaar") |
+| Script | Devanagari converted to Roman Hinglish after Whisper (rules + schwa deletion, and a list of English medical words so "एलर्जी" becomes "allergy"), Devanagari name rules kept as a backup | Masking rules, note prompt and doctor all see one script | Spellings are approximate ("bukhaar") |
 | Allergy check | Drug groups + common Indian brands, against the patient record and allergies said in the visit; a clash has to be confirmed before approval; visit allergies are added to the record on approval | Catches the classic penicillin/Augmentin and sulfa/Septran mistakes | Not a full interaction database |
 | Report Q&A | One FAISS index per patient, whole-line chunks, small exact-match boost | No cross-patient retrieval; values stay next to test names; each excerpt carries the report's date, so "latest" works | Dates are found by pattern; an unusual layout falls back to the upload date |
 | Scanned reports | RapidOCR (models ship in the package), boxes grouped into rows after correcting page tilt; the doctor compares picture and text before saving | Paragraph-style OCR output separates "Haemoglobin" from "11.2" | A few seconds per page on CPU; printed English and Hinglish only. Digital Hindi PDFs work: their text is romanized |

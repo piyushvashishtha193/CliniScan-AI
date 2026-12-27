@@ -59,7 +59,9 @@ These are real memory (RSS). Task Manager can show about 1 GB more as "commit": 
    Don't use a real doctor's name or registration number.
 5. **Save**, then **Deploy**. The first start takes a few minutes.
 
-Every push to `main` updates the live app.
+Every push to `main` updates the live app, but **reboot it after a change in `app/`**: open **Manage app** (bottom right), then
+**Reboot app**. Without that the pages are new while the old code in `app/` (masking, notes, demo patients) keeps running.
+To check, write the demo note for Sunita Verma and open **What the AI was sent**: it must show `<PERSON_1>` and `<PHONE_1>`.
 
 ## Good to know
 

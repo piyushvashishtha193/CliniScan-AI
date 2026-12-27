@@ -26,14 +26,8 @@ class DemoAudio:
 
 def demo_visit(intake, sex):
     """Light version: this server is too small for the speech models, so there are two visits, already turned into text."""
-    names = list(shared.DEMO_VISITS)
-    default = names[1] if sex == "M" else names[0]  # the voice fits the patient
-    title = st.empty()
-    choice = st.segmented_control("Recording", names, default=default, key=f"visit-{intake}-{sex}",
-                                  help="The language, and who the patient is in the recording.") or default
-    clip, transcript, language, about = shared.DEMO_VISITS[choice]
-    with title.container():
-        shared.sheet_title("Demo visit", about)
+    clip, transcript, language, about = shared.DEMO_VISITS["M" if sex == "M" else "F"]
+    shared.sheet_title("Demo visit", about)
     st.audio(str(clip))
     st.info("**This recording was processed earlier.** Whisper and pyannote turned it into text and separated the two voices "
             "on a laptop, because this free server is too small for them. Everything after that runs live when you press "
