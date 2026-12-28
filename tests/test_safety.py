@@ -30,20 +30,59 @@ def test_no_known_allergies_is_not_an_allergy():
     assert allergy_list(["No known drug allergies", "Denies allergies", "NKDA", "Nitrofurantoin"]) == ["Nitrofurantoin"]
 
 
+def _heard(*lines, first="Doctor"):
+    other = {"Doctor": "Patient", "Patient": "Doctor"}[first]
+    return heard_allergies([((first, other)[i % 2], line) for i, line in enumerate(lines)])
+
+
 def test_allergies_are_heard_in_the_conversation():
-    assert heard_allergies(["Kisi dawai se allergy hai?", "Haan, penicillin se. Rash ho jaate hain."]) == {"penicillin": "penicillin"}
-    assert heard_allergies(["Mujhe sulfa se allergy hai."]) == {"sulfa": "sulfa"}
-    assert heard_allergies(["I'm allergic to amoxicillin. No other allergies."]) == {"penicillin": "amoxicillin"}
-    for lines in (["Any allergies?", "No, none.", "I'll give you penicillin."], ["Penicillin se allergy nahi hai."],
-                  ["Kisi dawai se allergy?", "Nahi doctor. Crocin leta hoon."], ["Dust allergy hai", "Cetirizine lijiye"]):
-        assert heard_allergies(lines) == {}, lines
+    assert _heard("Kisi dawai se allergy hai?", "Haan, penicillin se. Rash ho jaate hain.") == {"penicillin": "penicillin"}
+    assert _heard("Any allergies?", "Penicillin, sulfa and aspirin.") == {"penicillin": "penicillin", "sulfa": "sulfa", "nsaid": "aspirin"}
+    assert _heard("Mujhe sulfa se allergy hai.", first="Patient") == {"sulfa": "sulfa"}
+    assert _heard("I'm allergic to amoxicillin. No other allergies.", first="Patient") == {"penicillin": "amoxicillin"}
+    assert _heard("Jab Augmentin li thi toh allergy ho gayi thi.", first="Patient") == {"penicillin": "augmentin"}
+    assert _heard("Penicillin se nahi, sulfa se allergy hai.", first="Patient") == {"sulfa": "sulfa"}
+    assert heard_allergies([("Speaker", "Any allergies?"), ("Speaker", "Yes, penicillin.")]) == {"penicillin": "penicillin"}
+    assert _heard("Penicillin se allergy nahi hai.", first="Patient") == {}
+
+
+def test_allergies_in_other_ways_of_asking_and_answering():
+    """Said in ways that a stricter version of these rules missed."""
+    for lines in (["Aapko koi allergy toh nahi hai?", "Haan, penicillin se hai."], ["Kisi dawai se allergy to nahi?", "Penicillin se."],
+                  ["You don't have any allergies, do you?", "Yes, penicillin."], ["Accha, toh koi allergy nahi hai.", "Haan hai, penicillin se."],
+                  ["Koi allergy?", "Haan, penicillin leti hoon toh rash ho jaata hai."], ["Any allergies?", "When I take penicillin I get a rash."],
+                  ["Koi allergy hai?", "Haan hai.", "Kis se?", "Penicillin se."]):
+        assert _heard(*lines) == {"penicillin": "penicillin"}, lines
+    assert heard_allergies([("Doctor", "Any allergies?"), ("Patient", ""), ("Patient", "Uh, yes, amoxycillin.")]) == {"penicillin": "amoxycillin"}
+
+
+def test_the_prescription_is_not_an_allergy():
+    """Regression: "koi allergy nahi hai" and then "Augmentin likh raha hoon" put an Augmentin allergy into the note."""
+    for lines in (["Kisi dawai se allergy hai?", "Nahi doctor, koi allergy nahi hai.", "Theek hai, main Augmentin likh raha hoon."],
+                  ["Do you have any allergies?", "No allergies that I know of.", "Good. Take ibuprofen after food."],
+                  ["Any allergies?", "No, none.", "I'll give you penicillin."],
+                  ["Koi allergy?", "Haan, dhool se.", "Theek hai, Azithral 500 likh raha hoon."],
+                  ["Kisi dawai se allergy?", "Nahi doctor. Crocin leta hoon."],
+                  ["Koi allergy?", "Dhool se. Crocin leta hoon roz."],
+                  ["Koi allergy toh nahi hai?", "Nahi.", "Augmentin likh raha hoon."],
+                  ["Accha, toh koi allergy nahi hai.", "Crocin leta hoon roz."],
+                  ["Allergies nahi hai. Aur koi dawai lete ho?", "Haan, Crocin."],
+                  ["Koi allergy?", "Haan, dhool se.", "Kaunsi dawai li?", "Crocin."]):
+        assert _heard(*lines) == {}, lines
+    for lines in (["Mujhe kisi dawai se allergy nahi hai.", "Accha, toh Dolo 650 lijiye."],
+                  ["Skin par allergy ho gayi hai doctor.", "Dolo aur cream likh deta hoon."], ["Dust allergy hai", "Cetirizine lijiye"]):
+        assert _heard(*lines, first="Patient") == {}, lines
+    # the medicine given instead is not one of the allergies
+    for line in ("Penicillin se allergy hai toh Azithral likh raha hoon.", "Since you're allergic to penicillin, I'll give you azithromycin.",
+                 "I'll give you azithromycin because you're allergic to penicillin."):
+        assert _heard(line) == {"penicillin": "penicillin"}, line
 
 
 def test_an_allergy_the_llm_left_out_still_warns():
     """Regression: a small local model left the allergy out of the note and prescribed penicillin."""
     note = SOAPNote.model_validate({"chief_complaint": "Weakness", "subjective": {"history_of_present_illness": "Weakness"}, "objective": {},
                                     "assessment": {}, "plan": {"medications": [{"name": "Penicillin"}]}})
-    lines = ["Kisi dawai se allergy hai?", "Haan, penicillin se."]
+    lines = [("Doctor", "Kisi dawai se allergy hai?"), ("Patient", "Haan, penicillin se.")]
     assert note_conflicts(note.model_dump(), {}) == []
     add_heard_allergies(note, lines)
     assert note.subjective.allergies == ["Penicillin"]

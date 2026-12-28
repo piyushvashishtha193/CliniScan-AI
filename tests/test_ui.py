@@ -208,3 +208,28 @@ def test_where_each_line_was_said(visit, monkeypatch):
     repository.set_sources(visit[1], {"Fever": {"lines": [1], "denied": True}, "Rest": {"lines": [], "denied": False}})
     text = page_text(open_page("review", review_id=visit[1]))
     assert "Rest<small>Not found in the conversation. Check it." in text and "Fever<small>The conversation says the opposite." in text
+
+
+def test_the_sample_report_warns_too(visit, monkeypatch):
+    """Regression: "Use a sample report" put Ramesh Sharma's report into any record without the warning."""
+    from app.core import config
+    from app.services import rag
+
+    open_page()  # loads ui/shared.py with demo mode off, so the page below uses the test database
+    saved = []
+    monkeypatch.setattr(config, "DEMO_MODE", True)  # shows the button
+    monkeypatch.setattr(rag, "add_pages", lambda patient, pages, filename, embedder: saved.append(patient))
+    app = open_page("patients", profile_id=visit[0])
+    press(app, "Use a sample report")
+    warning = " ".join(w.value for w in app.warning)
+    assert "Is this the right patient?" in warning and "Ramesh Sharma" in warning and "Asha Verma" in warning
+    press(app, "Use a sample report", "Don't save")
+    assert saved == []
+    press(app, "Use a sample report")
+    press(app, "Use a sample report", "Save it here anyway")
+    assert saved == [visit[0]]
+
+    ramesh = repository.create_patient("Ramesh Sharma")
+    app = open_page("patients", profile_id=ramesh)
+    press(app, "Use a sample report")
+    assert saved == [visit[0], ramesh] and not app.warning  # his own report: saved straight away

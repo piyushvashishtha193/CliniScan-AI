@@ -145,6 +145,11 @@ def check_scan(filename, pages, name):
         st.rerun()
 
 
+def name_on(pages):
+    """The name printed on a report if it isn't this patient's, else None."""
+    return identity.report_of_someone_else("\n".join(p.text for p in pages), patient["name"])
+
+
 def add_report(upload):
     with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(upload.name)[1].lower()) as f:
         f.write(upload.getvalue())
@@ -154,7 +159,7 @@ def add_report(upload):
             pages = rag.read_report(path)
             if not any(p.text.strip() for p in pages):
                 raise ValueError("no text was found in it")
-            name = identity.report_of_someone_else("\n".join(p.text for p in pages), patient["name"])
+            name = name_on(pages)
             if not name and not any(p.scanned for p in pages):
                 rag.add_pages(patient["id"], pages, upload.name, models.embedder)
                 st.toast(f"Added {upload.name}", icon=":material/description:")
@@ -174,11 +179,17 @@ def add_sample_report():
     """Public demo: visitors have no lab report at hand, and shouldn't upload a real one."""
     try:
         with st.spinner("Reading the report"):
-            rag.ingest_report(patient["id"], shared.SAMPLE_REPORT, shared.SAMPLE_REPORT.name, models.embedder)
+            pages = rag.read_report(shared.SAMPLE_REPORT)
+            name = name_on(pages)
+            if not name:
+                rag.add_pages(patient["id"], pages, shared.SAMPLE_REPORT.name, models.embedder)
     except Exception as e:
         st.error(f"Couldn't read this report: {e}")
         return
-    st.rerun()
+    if name:  # it is printed for Ramesh Sharma, so it gets the same warning as an uploaded report
+        check_name(shared.SAMPLE_REPORT.name, pages, name)
+    else:
+        st.rerun()
 
 
 with right:

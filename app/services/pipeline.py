@@ -133,7 +133,7 @@ def generate_note(result, provider=None):
     """Write the SOAP note from the redacted transcript, then restore real values locally."""
     try:
         note = notes.generate_soap_note(result.labelled_text(redacted=True), provider=provider)
-        result.note = safety.add_heard_allergies(note.restore(result.redaction), [u.text for u in result.utterances])
+        result.note = safety.add_heard_allergies(note.restore(result.redaction), [(u.speaker, u.text) for u in result.utterances])
         result.note_error = None
     except Exception as e:
         logger.exception("SOAP note generation failed.")
@@ -147,7 +147,7 @@ def note_from_saved(utterances, patient_name="", analyzer=None, provider=None):
     texts = redactor.redact_many([u["text"] for u in utterances])
     dialogue = "\n".join(f"{u['speaker']}: {t}" for u, t in zip(utterances, texts, strict=True))
     note = notes.generate_soap_note(dialogue, provider=provider).restore(redactor.result(""))
-    return safety.add_heard_allergies(note, [u["text"] for u in utterances])
+    return safety.add_heard_allergies(note, [(u["speaker"], u["text"]) for u in utterances])
 
 
 def names_in(utterances, patient_name="", analyzer=None):

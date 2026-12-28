@@ -115,32 +115,75 @@ def _drug_words(text):
     return found
 
 
-def heard_allergies(lines):
+# Splits "Penicillin se allergy hai toh Azithral likh raha hoon": the second medicine is a treatment, not an allergy.
+PART = re.compile(r"[,;:]|\b(?:so|toh|isliye|because|kyunki|but|lekin|par|instead)\b", re.IGNORECASE)
+# A medicine that is prescribed or taken: "Dolo lijiye", "Crocin leta hoon", "I'll give you Azithral".
+TREATMENT = re.compile(r"\b(?:give|giving|prescrib\w*|start\w*|take|takes|taking|try|likh\w*|le rah\w+|le lo|lo|lijiye|lijie|leta|leti|lete|lena|leni|loonga|"
+                       r"loongi|de rah\w+|deta|deti|dete|doonga|doongi|dunga|dungi|denge|khaiye|khaie|khao|chal rah\w+)\b", re.IGNORECASE)
+
+
+# "Penicillin leti hoon toh rash ho jaata hai": taken, but it is the allergy
+REACTION = re.compile(r"\b(?:rash\w*|react\w*|itch\w*|hives|swell\w*|swollen|khujli|daane|dane|sujan|soojan|saans)\b", re.IGNORECASE)
+YES = re.compile(r"\W*(?:yes|yeah|yep|haan?|ji)\b", re.IGNORECASE)
+ONLY_YES = re.compile(r"\W*(?:(?:yes|yeah|yep|haan?|ji|hai|hain|i|do|have|doctor|sir|madam)\b\W*)+$", re.IGNORECASE)
+WHICH = re.compile(r"\b(?:kis|kaun\w*|kya|which|what)\b", re.IGNORECASE)
+
+
+def _asks_about_allergies(text, reply):
+    """"Koi allergy hai?", and also "Koi allergy toh nahi hai?"; but not "Accha, koi allergy nahi hai." unless the reply is a yes."""
+    sentences = re.findall(r"[^.?!]*\w[^.?!]*[.?!]?", text)
+    asked = any(s.endswith("?") or not NOT_ALLERGIC.search(s) for s in sentences if ALLERGY_TALK.search(s))
+    return asked or bool(ALLERGY_TALK.search(sentences[-1]) and YES.match(reply))
+
+
+def _allergies_in(text, asked=False):
+    """[(word, group)] for the allergies a text states. asked: it answers a question about allergies, so it needn't say the word."""
+    found = []
+    for sentence in re.split(r"[.?!]", text):
+        parts = PART.split(sentence)
+        if not asked and not any(ALLERGY_TALK.search(p) and not NOT_ALLERGIC.search(p) for p in parts):
+            continue
+        for part in parts:
+            about_allergy = ALLERGY_TALK.search(part)
+            if not NOT_ALLERGIC.search(part) and (about_allergy or not TREATMENT.search(part) or (asked and REACTION.search(sentence))):
+                found += _drug_words(part)
+    return found
+
+
+def heard_allergies(turns):
     """
-    Drug allergies said in the conversation, found by rules and not by the LLM: {group: word}.
-    lines: the texts in order. "Penicillin se allergy hai", or a question about allergies and a reply that names a drug.
+    Drug allergies said in the conversation, found by rules and not by the LLM: {group: word}. turns: [(speaker, text)] in order.
+    Either said in one sentence ("Penicillin se allergy hai"), or in the reply to the doctor's question ("Haan, penicillin se").
+    Only the next speaker's reply counts: what the doctor says after "koi allergy nahi hai" is the prescription.
     """
     heard = {}
-    for i, line in enumerate(lines):
-        if not ALLERGY_TALK.search(line):
+    turns = [t for t in turns if re.search(r"\w", t[1])]
+    for i, (speaker, text) in enumerate(turns):
+        if not ALLERGY_TALK.search(text):
             continue
-        for clause in re.split(r"[.?!]", line):  # said in one sentence
-            if ALLERGY_TALK.search(clause) and not NOT_ALLERGIC.search(clause):
-                heard.update({group: word for word, group in _drug_words(clause) if group not in heard})
-        for reply in lines[i + 1:i + 3]:  # said in the reply: "Haan, penicillin se"
-            if re.match(r"\W*(?:\w+\W+)?" + NOT_ALLERGIC.pattern, reply, re.IGNORECASE):
+        found = _allergies_in(text)
+        for k in (i + 1, i + 3):  # the reply; and after a bare "Haan hai." the one to "Kis se?"
+            if speaker == "Patient" or k >= len(turns) or (turns[k][0] in (speaker, "Doctor") and speaker != "Speaker"):
                 break
-            heard.update({group: word for word, group in _drug_words(reply) if group not in heard})
+            reply = turns[k][1]
+            if k == i + 1 and (not _asks_about_allergies(text, reply) or re.match(r"\W*(?:\w+\W+)?" + NOT_ALLERGIC.pattern, reply, re.IGNORECASE)):
+                break
+            said = _allergies_in(reply, asked=True)
+            found += said
+            if said or k > i + 1 or not ONLY_YES.match(reply) or not WHICH.search(turns[k + 1][1] if k + 1 < len(turns) else ""):
+                break
+        for word, group in found:
+            heard.setdefault(group, word)
     return heard
 
 
-def add_heard_allergies(note, lines):
+def add_heard_allergies(note, turns):
     """
     Put an allergy into the draft note that was said but that the LLM left out, so the doctor sees it and the check below can
-    warn. A small local model once left out a penicillin allergy and prescribed penicillin.
+    warn. A small local model once left out a penicillin allergy and prescribed penicillin. turns: [(speaker, text)].
     """
     known = {_group_of(a) for a in note.subjective.allergies}
-    note.subjective.allergies += [word.capitalize() for group, word in heard_allergies(lines).items() if group not in known]
+    note.subjective.allergies += [word.capitalize() for group, word in heard_allergies(turns).items() if group not in known]
     return note
 
 
