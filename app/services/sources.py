@@ -5,11 +5,14 @@ This is a separate step after the note, so that it can't change the note. The LL
 the doctor always come from the stored conversation. A note line without a source is shown as such: it may be made up.
 """
 
+import logging
 import re
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError, model_validator
 
 from app.services import llm, notes, redaction
+
+logger = logging.getLogger(__name__)
 
 MAX_LINES = 5
 # qwen2.5:3b pointed to the wrong sentence for more than half of the lines of a short visit. A wrong proof is worse than none.
@@ -54,6 +57,11 @@ class _Found(BaseModel):
 class _Reply(BaseModel):
     items: list[_Found]
 
+    @model_validator(mode="before")
+    @classmethod
+    def _only_the_list(cls, value):
+        return {"items": value} if isinstance(value, list) else value  # gemini-3.5-flash-lite sometimes leaves out {"items": ...}
+
 
 def note_lines(note):
     """The note as (heading, text), one for each thing the doctor may want to check."""
@@ -86,7 +94,11 @@ def find_sources(utterances, note, patient_name="", analyzer=None, provider=None
         conversation="\n".join(f"{i}. {u['speaker']}: {t}" for i, (u, t) in enumerate(zip(utterances, masked, strict=True), 1)),
         items="\n".join(f"{i}. {t}" for i, t in enumerate(masked_items, 1)))
     reply = llm.generate(prompt, stage="llm_sources", json_mode=True, schema=_Reply, provider=provider)
-    found = {f.item: f for f in _Reply.model_validate_json(notes._strip_fences(reply)).items if f.verdict != "missing"}
+    try:
+        found = {f.item: f for f in _Reply.model_validate_json(notes._strip_fences(reply)).items if f.verdict != "missing"}
+    except ValidationError as e:
+        logger.error("The answer with the sources isn't valid: %s", e)
+        raise llm.AIError from e
     out = {}
     for i, item in enumerate(items, 1):
         numbers = dict.fromkeys(found[i].lines) if i in found else []

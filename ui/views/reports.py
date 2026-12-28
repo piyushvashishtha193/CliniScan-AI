@@ -1,3 +1,4 @@
+import logging
 import os
 import tempfile
 from dataclasses import replace
@@ -6,9 +7,9 @@ import streamlit as st
 
 import shared
 from app.api.models import models
-from app.core.config import DEMO_MODE, MAX_REPORT_MB
+from app.core.config import DEMO_MODE, MAX_REPORT_MB, MAX_REPORT_PAGES
 from app.db import repository
-from app.services import identity, rag
+from app.services import identity, rag, saved
 
 SAMPLE_REPORTS = {"Digital report": "sample_lab_report.pdf", "Poor scan": "sample_lab_report_scan.pdf",
                   "Hindi scan": "sample_lab_report_hindi_scan.pdf"}
@@ -26,7 +27,7 @@ if st.session_state.get("asked_for") != patient["id"]:
         st.session_state.pop(old, None)
     st.session_state["asked_for"] = patient["id"]
 
-shared.chosen_patient("reports", patient)
+shared.chosen_patient("reports", patient, "Add a lab report, then ask a question about it.")
 
 
 @st.dialog("Delete report")
@@ -40,13 +41,26 @@ def delete_report(report):
         st.rerun()
 
 
+def save_report(pages, filename, sample):
+    """sample: an unchanged sample report. Its answers to the example questions were saved for when the AI is busy."""
+    report_id, _ = rag.add_pages(patient["id"], pages, filename, models.embedder)
+    if sample:
+        st.session_state.setdefault("sample_reports", {})[report_id] = filename
+
+
+def not_saved(error):
+    if not isinstance(error, rag.ReportError):
+        logging.getLogger("cliniscan.ui").error("Saving a report failed.", exc_info=error)
+    st.error(str(error) if isinstance(error, rag.ReportError) else "This report couldn't be saved. Please try again.", icon=":material/error:")
+
+
 def other_name_warning(name):
     st.warning(f"**Is this the right patient?** The report is for **{shared.md(name)}**, but you are in the record of "
                f"**{shared.md(patient['name'])}**.", icon=":material/person_alert:")
 
 
 @st.dialog("Before this report is saved")
-def check_name(filename, pages, name):
+def check_name(filename, pages, name, sample):
     other_name_warning(name)
     col1, col2 = st.columns(2)
     if col1.button("Don't save", type="primary", width="stretch"):
@@ -54,15 +68,15 @@ def check_name(filename, pages, name):
     if col2.button("Save it here anyway", width="stretch"):
         try:
             with st.spinner("Saving the report"):
-                rag.add_pages(patient["id"], pages, filename, models.embedder)
+                save_report(pages, filename, sample)
         except Exception as e:
-            st.error(f"Couldn't save this report: {e}")
+            not_saved(e)
             return
         st.rerun()
 
 
 @st.dialog("Check what was read", width="large")
-def check_scan(filename, pages, name):
+def check_scan(filename, pages, name, sample):
     """A misread digit in a lab value matters, so the doctor compares scans with their text before saving."""
     if name:
         other_name_warning(name)
@@ -89,9 +103,9 @@ def check_scan(filename, pages, name):
         try:
             with st.spinner("Saving the report"):
                 checked = [replace(p, text=t) for p, t in zip(pages, texts, strict=True)]
-                rag.add_pages(patient["id"], checked, filename, models.embedder)
+                save_report(checked, filename, sample and texts == [p.text for p in pages])
         except Exception as e:
-            st.error(f"Couldn't save this report: {e}")
+            not_saved(e)
             return
         st.rerun()
     if col2.button("Don't save", width="stretch"):
@@ -103,25 +117,30 @@ def name_on(pages):
     return identity.report_of_someone_else("\n".join(p.text for p in pages), patient["name"])
 
 
-def add_report(path, filename):
+def add_report(path, filename, sample=False):
     """The same for an upload and for a sample: read, check the name, check a scan, save."""
+    waiting = st.empty()
     try:
         with st.spinner("Reading the report. Scans take a few seconds per page."):
-            pages = rag.read_report(path)
-            if not any(p.text.strip() for p in pages):
-                raise ValueError("no text was found in it")
+            pages = rag.read_report(path, on_wait=lambda: waiting.info(
+                "Another scan is being read right now. Yours starts as soon as it is finished.", icon=":material/hourglass_top:"))
+            waiting.empty()
             name = name_on(pages)
             if not name and not any(p.scanned for p in pages):
-                rag.add_pages(patient["id"], pages, filename, models.embedder)
+                save_report(pages, filename, sample)
                 st.toast(f"Added {filename}", icon=":material/description:")
                 st.rerun()
-    except Exception as e:
-        st.error(f"Couldn't read this report: {e}")
+    except rag.ReportError as e:
+        waiting.error(str(e), icon=":material/error:")
+        return
+    except Exception:
+        logging.getLogger("cliniscan.ui").exception("Reading a report failed.")
+        waiting.error("This report couldn't be read. Try again, or add a clear photo of it.", icon=":material/error:")
         return
     if any(p.scanned for p in pages):
-        check_scan(filename, pages, name)
+        check_scan(filename, pages, name, sample)
     else:
-        check_name(filename, pages, name)
+        check_name(filename, pages, name, sample)
 
 
 def add_upload(upload):
@@ -135,27 +154,38 @@ def add_upload(upload):
 
 def ask_example(question):
     st.session_state["report_question"] = question
+    answers = st.session_state.get("answers", {})
+    for key in [k for k, (_, earlier) in answers.items() if earlier]:  # a click asks the AI again if it was busy before
+        del answers[key]
 
 
 left, right = st.columns(2, gap="medium")
 
 with left, shared.card("reports"):
-    shared.sheet_title("Reports", "Add a PDF, a scan or a clear photo.")
+    pages = f" and {MAX_REPORT_PAGES} pages" if MAX_REPORT_PAGES else ""
+    shared.sheet_title("Add your own report", f"PDF, scan or photo, up to {MAX_REPORT_MB} MB{pages}.")
+    if DEMO_MODE:
+        shared.write_html('<div class="upload-care">Please don\'t upload a real patient\'s report. Cover the name first.</div>')
     with st.form("upload_report", clear_on_submit=True, border=False):
         upload = st.file_uploader("Lab report", type=["pdf", "jpg", "jpeg", "png", "webp"], label_visibility="collapsed",
                                   max_upload_size=MAX_REPORT_MB)
+        # Streamlit refuses such a file in the browser and says why only in a hover tip, so styles.css shows this line then.
+        shared.write_html(f'<div class="upload-refused" role="alert">This file is larger than {MAX_REPORT_MB} MB, or not a PDF, JPG, PNG or WebP. '
+                          'For a large photo, add a screenshot of it. For a large PDF, save only the pages you need.</div>')
         submitted = st.form_submit_button("Add report", width="stretch")
     if submitted and upload is None:
-        st.warning("Choose a file first.")
+        st.warning(f"Choose a PDF, scan or photo of up to {MAX_REPORT_MB} MB first.")
     elif submitted:
         add_upload(upload)
     reports = repository.list_reports(patient["id"])
-    if DEMO_MODE:  # visitors have no lab report at hand, and shouldn't upload a real one
-        st.caption("Or try a made-up report:")
+    if DEMO_MODE:
+        st.markdown("**No report with you?** Try one of these:")
         with st.container(key="samples", horizontal=True):
             for label, filename in SAMPLE_REPORTS.items():
                 if st.button(label, icon=":material/description:", type="tertiary", disabled=filename in {r["filename"] for r in reports}):
-                    add_report(shared.SAMPLES / filename, filename)
+                    add_report(shared.SAMPLES / filename, filename, sample=True)
+    if reports:
+        shared.sheet_title("Reports in this record")
     with st.container(key="regbox-reports"):
         for r in reports:
             with st.container(key=f"reg-r{r['id']}"):
@@ -183,14 +213,17 @@ with right, shared.card("ask"):
         if key not in cache:
             with st.spinner("Reading the reports"):
                 try:
-                    cache[key] = rag.answer_question(
-                        patient["id"], question, models.embedder, provider=settings["provider"],
-                        known_names=[patient["name"]], analyzer=models.analyzer,
-                    )
+                    sample = st.session_state.get("sample_reports", {}).get(reports[0]["id"]) if len(reports) == 1 else None
+                    cache[key] = saved.or_saved(
+                        lambda: rag.answer_question(patient["id"], question, models.embedder, provider=settings["provider"],
+                                                    known_names=[patient["name"]], analyzer=models.analyzer),
+                        lambda: saved.answer(sample, question))
                 except Exception as e:
-                    st.error(f"Couldn't answer: {e}")
-        answer = cache.get(key)
+                    shared.ai_failed(e)
+        answer, earlier = cache.get(key, (None, False))
     if answer:
+        if earlier:
+            shared.saved_line("report")
         st.markdown(shared.md(answer.text))
         for src in answer.sources:
             with st.expander(f"{src['filename']}, page {src['page']}" + (", read from a scan" if src["scanned"] else ""), icon=":material/description:"):

@@ -39,6 +39,11 @@ def test_only_real_line_numbers_are_kept_and_names_are_masked(monkeypatch):
     assert "Sunita" not in prompts[0] and "Verma" not in prompts[0]
 
 
+def test_an_answer_that_is_only_the_list_is_accepted(monkeypatch):
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: '[{"item": 1, "lines": [2], "verdict": "said"}]')
+    assert sources.find_sources(TALK, NOTE)["Fever"] == {"lines": [1], "denied": False}
+
+
 def test_numbers_that_were_not_said():
     assert sources.missing_numbers("Paracetamol, 650 mg, 3 times a day", [TALK[2]["text"]]) == []
     assert sources.missing_numbers("Paracetamol, 500 mg, 3 times a day", [TALK[2]["text"]]) == ["500"]

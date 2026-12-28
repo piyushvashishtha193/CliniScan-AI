@@ -138,7 +138,7 @@ def test_long_reports_are_refused_on_a_small_server(tmp_path, monkeypatch):
         pdf.add_page()
     pdf.output(str(tmp_path / "long.pdf"))
     monkeypatch.setattr(rag, "MAX_REPORT_PAGES", 2)
-    with pytest.raises(ValueError, match="3 pages"):
+    with pytest.raises(rag.ReportError, match="This PDF has 3 pages, and only 2 can be read here. Save the pages you need"):
         rag.read_report(tmp_path / "long.pdf")
 
 

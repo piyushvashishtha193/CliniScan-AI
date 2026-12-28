@@ -58,7 +58,7 @@ def test_invalid_reply_is_retried_with_the_error(monkeypatch):
 
 def test_gives_up_after_two_bad_replies(monkeypatch):
     monkeypatch.setattr(llm, "generate", lambda *a, **k: "not json")
-    with pytest.raises(ValueError):
+    with pytest.raises(llm.AIError):
         notes.generate_soap_note(TRANSCRIPT)
 
 
@@ -77,8 +77,8 @@ def test_soap_live():
     try:
         note = notes.generate_soap_note(TRANSCRIPT, provider="gemini")
     except Exception as e:
-        if llm._is_temporary(e):
-            pytest.skip(f"Gemini unavailable right now: {e}")
+        if llm._is_temporary(e.__cause__ or e):
+            pytest.skip(f"Gemini unavailable right now: {e.__cause__ or e}")
         raise
     assert any("paracetamol" in m.name.lower() for m in note.plan.medications)
 

@@ -11,7 +11,7 @@ patient = shared.open_patient("profile_id")
 if not patient:
     col1, col2 = st.columns([4, 1.2], vertical_alignment="center")
     with col1:
-        shared.header("Patients")
+        shared.header("Patients", "Find a patient and open their record, or add a new one.")
     if col2.button("New patient", type="primary", icon=":material/person_add:", width="stretch"):
         shared.add_patient()
     search = st.text_input("Search", placeholder="Search by name or phone", label_visibility="collapsed",
@@ -39,7 +39,8 @@ if not patient:
 st.button("All patients", icon=":material/arrow_back:", type="tertiary", on_click=shared.close, args=("patients",))
 col1, col2, col3, col4 = st.columns([5, 1.9, 0.9, 1], vertical_alignment="center")
 with col1:
-    shared.header(patient["name"], shared.patient_meta(patient), f'<div class="head-tags">{shared.tags(patient)}</div>')
+    shared.header(patient["name"], shared.patient_meta(patient), f'<div class="head-tags">{shared.tags(patient)}</div>',
+                  "Open an earlier visit, or start a new consultation.")
 col2.button("New consultation", type="primary", icon=":material/mic:", width="stretch", on_click=shared.go,
             args=("consultation", patient["id"]))
 if col3.button("Edit", width="stretch"):

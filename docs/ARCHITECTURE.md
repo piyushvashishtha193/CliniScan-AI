@@ -13,7 +13,9 @@ question ──► that patient's index ──► top chunks (redacted) ──�
 
 In the UI a finished recording is saved straight away as a **draft**; the doctor opens it from Home or *To review*, edits the note next to the transcript, and approves it. The prescription and the patient instructions are made from the approved note.
 
-Lab reports have their own page. It always starts with the choice of the patient, unless it is opened from a patient's record or a visit; with another patient, the last question and answer are gone.
+Lab reports have their own page. It always starts with the choice of the patient, unless it is opened from a patient's record or a visit; with another patient, the last question and answer are gone. A patient's record lists the visits and the reports:
+
+![Patient record with all visits and a list of the lab reports](images/patient.png)
 
 `app/services/pipeline.py` runs the consultation steps. The Streamlit UI and the FastAPI routes both call it, so they can't drift apart.
 
@@ -40,6 +42,9 @@ Lab reports have their own page. It always starts with the choice of the patient
 | `app/api/` | REST API and the background job worker |
 | `ui/` | Streamlit pages: home, new consultation, review, lab reports, patients |
 | `eval/` | Evaluation scripts |
+| `tests/` | Unit tests and a check that every page opens (fake models, run in CI) |
+| `docker/` | Start script and a test that uses the finished image |
+| `samples/` | Demo recordings with their transcripts, made-up lab reports |
 
 ## Decisions
 
@@ -65,8 +70,12 @@ Lab reports have their own page. It always starts with the choice of the patient
 | Allergy check | Drug groups + common Indian brands, against the patient record and allergies said in the visit. Those are also found in the conversation by rules, in case the LLM leaves one out (10 found in 57 real mock consultations, all correct); a clash has to be confirmed before approval; visit allergies are added to the record on approval | Catches the classic penicillin/Augmentin and sulfa/Septran mistakes | Not a full interaction database |
 | Report Q&A | One FAISS index per patient, whole-line chunks, small exact-match boost | No cross-patient retrieval; values stay next to test names; each excerpt carries the report's date, so "latest" works | Dates are found by pattern; an unusual layout falls back to the upload date |
 | Scanned reports | RapidOCR (models ship in the package), boxes grouped into rows after correcting page tilt; the doctor compares picture and text before saving | Paragraph-style OCR output separates "Haemoglobin" from "11.2" | A few seconds per page on CPU; printed text only. |
+| Files that can't be used | Too large, too many pages, locked, damaged or without text: one sentence says what is wrong, the next what to do (`rag.ReportError`) | Visitors of the demo bring their own files | Streamlit refuses a file that is too large in the browser, so one line covers "too large" and "wrong type" |
+| Several scans at once | One report with scans is read at a time; the others wait and see a message | Two at once need twice the memory, and the free server has little | A 5-page scan took 12 seconds on a laptop, and the next visitor waits that long |
 | Hindi scans | A second small model (PP-OCRv5 Devanagari, 8 MB, in the repo) reads the same boxes when a page shows signs of Hindi, and its text is used only where it finds Hindi letters | English reports are read exactly as before (44 of 44 test pages identical), and the numbers still come from the stronger English model | About 2 more seconds for a page with Hindi. If the two models read a number in a line differently, the doctor is told to look. Digital Hindi PDFs work: their text is romanized |
 | Light version online | `LIGHT_MODE`: the pipeline starts from a saved transcript of the demo recording; bge-small int8 through onnxruntime instead of torch | The free server has as little as 690 MB; Whisper, pyannote and torch need several GB | Visitors can't record; the page says the recording was processed earlier |
+| When the AI fails | Every AI step raises one error (`llm.AIError`) whose text is one sentence for the page; the details go to the log, and Streamlit's own error boxes are switched off | A raw error helps nobody at the page and can hold internals | In the full app you have to look in the log |
+| A busy AI in the demo | Results saved by `eval/demo_saved.py` in `samples/saved_results.json`, used only for exactly the same input: the same conversation with its labels, only note lines that were there, the same plan, or an unchanged sample report as the only report (`services/saved.py`). After a 429 the next model is tried at once | A visitor sees what the app does even when the free limit is used up | The file has to be made again after a change to a prompt or a sample; a test checks that it still fits |
 | Demo mode | A separate database folder per visitor (`database.workspace`) | One visitor can't see or delete another's data | Nothing is kept after a refresh |
 | Storage | SQLite | Single clinic, zero setup | Move to Postgres for several users or machines |
 | Long audio | Background job, one worker thread, state in SQLite | An HTTP request can't wait minutes; one GPU | A restart loses the running job; Celery/RQ at scale |

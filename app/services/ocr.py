@@ -11,7 +11,6 @@ its reading is used only where it finds Hindi letters. So English reports are re
 import logging
 import math
 import re
-import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -20,10 +19,12 @@ import numpy as np
 
 from app.core.config import LIGHT_MODE
 from app.core.logging import log_latency
+from app.core.memory import give_back
 
 logger = logging.getLogger(__name__)
 
 MAX_SIDE = 2600          # phone photos are larger than OCR needs
+MAX_PIXELS = 40_000_000  # larger pictures don't fit in the memory of a small server
 CHECK_BELOW = 0.90       # rows with a less certain box than this are shown to the doctor as "check"
 MIN_SCORE = 0.5          # what the English model is less sure of than this is noise
 # The English model turns letters of other scripts into Chinese ones: a sure sign that a page isn't only in English.
@@ -35,7 +36,6 @@ HINDI_SCORE = 0.75
 # Finding the text on a full-size page needs about 600 MB for a moment. On a small server that step looks
 # at a smaller copy; the letters are still read at full size. All 26 rows of the eval scans stay correct.
 LIGHT_FIND_SIDE = 960
-_one_page_at_a_time = threading.Lock()  # two visitors reading scans at once would need twice the memory
 SIDEWAYS_SCORE = 0.75    # reading worse than this may mean the photo is turned
 
 
@@ -63,7 +63,7 @@ def tidy(text):
 def _engine():
     from rapidocr import RapidOCR
 
-    small = {"Det.limit_type": "max", "Det.limit_side_len": LIGHT_FIND_SIDE} if LIGHT_MODE else {}
+    small = {"Det.limit_type": "max", "Det.limit_side_len": LIGHT_FIND_SIDE, "Rec.rec_batch_num": 1} if LIGHT_MODE else {}
     return RapidOCR(params={"Global.log_level": "error", **small})
 
 
@@ -78,22 +78,40 @@ def _hindi_engine():
 
 def read_page(image):
     """image: a PIL image. Returns (rows of text from top to bottom, the image the right way up)."""
-    with _one_page_at_a_time, log_latency("ocr_page"):
-        image = _prepare(image)
-        boxes = _read(image)
-        if _looks_turned(boxes):
-            views = [image.rotate(angle, expand=True) for angle in (90, 180, 270)]
-            boxes, image = max([(boxes, image), *((_read(v), v) for v in views)], key=lambda pair: _quality(pair[0]))
-        return _rows(boxes), image
+    try:
+        with log_latency("ocr_page"):
+            image = prepare(image)
+            boxes = _read(image)
+            if _looks_turned(boxes):
+                boxes, image = _turned(boxes, image)
+            return _rows(boxes), image
+    finally:
+        give_back()
 
 
-def _prepare(image):
+def _turned(boxes, image):
+    """The page the way it reads best. Only the best copy is kept, because a phone photo takes 20 MB."""
+    original = image
+    for angle in (90, 180, 270):
+        view = original.rotate(angle, expand=True)
+        found = _read(view)
+        if _quality(found) > _quality(boxes):
+            boxes, image = found, view
+    return boxes, image
+
+
+def prepare(image):
+    """The right way up and not larger than needed. Calling it again changes nothing."""
     from PIL import ImageOps
 
-    image = ImageOps.exif_transpose(image).convert("RGB")  # phones store the rotation in EXIF
-    if max(image.size) > MAX_SIDE:
+    image.draft("RGB", (MAX_SIDE, MAX_SIDE))  # a very large JPEG is opened at half or a quarter of its size, which saves memory
+    if image.width * image.height > MAX_PIXELS:
+        raise ValueError(f"{image.width} x {image.height} is too large")
+    if image.mode not in ("RGB", "L"):  # a picture with a colour table can't be made smaller without spoiling the letters
+        image = image.convert("RGB")
+    if max(image.size) > MAX_SIDE:  # first, because each step below makes a copy
         image.thumbnail((MAX_SIDE, MAX_SIDE))
-    return image
+    return ImageOps.exif_transpose(image).convert("RGB")  # phones store the rotation in EXIF
 
 
 def _read(image):

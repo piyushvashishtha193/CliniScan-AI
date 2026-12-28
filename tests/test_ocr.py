@@ -1,6 +1,7 @@
 """Real OCR (no fakes) on reports that are printed, scanned badly and photographed."""
 
 import difflib
+import io
 from types import SimpleNamespace
 
 import numpy as np
@@ -32,13 +33,16 @@ def test_poor_scan_keeps_every_value_next_to_its_test(report, tmp_path):
 
 
 def test_sideways_photo(report, tmp_path):
+    from PIL import Image
+
     image = pypdfium2.PdfDocument(report.read_bytes())[0].render(scale=1.8).to_pil().convert("RGB")
     photo = tmp_path / "photo.jpg"
     image.rotate(90, expand=True).save(photo, quality=80)
     pages = rag.read_report(photo)
     values, _, total = rag_eval.ocr_rows(pages, PANELS)
     assert values == total
-    assert pages[0].image.height > pages[0].image.width  # shown upright, to compare with the text
+    shown = Image.open(io.BytesIO(pages[0].image))
+    assert shown.height > shown.width  # upright, to compare with the text
 
 
 def test_normal_pdf_does_not_use_ocr(report, monkeypatch):
@@ -47,14 +51,13 @@ def test_normal_pdf_does_not_use_ocr(report, monkeypatch):
     assert not pages[0].scanned and "Haemoglobin 11.2" in pages[0].text
 
 
-def test_blank_page_and_broken_file(tmp_path):
-    from PIL import Image
-
-    Image.new("RGB", (600, 800), "white").save(tmp_path / "blank.png")
-    assert rag.read_report(tmp_path / "blank.png")[0].text == ""
+def test_broken_file(tmp_path):
     (tmp_path / "broken.pdf").write_bytes(b"not a pdf")
-    with pytest.raises(ValueError, match="damaged"):
+    with pytest.raises(rag.ReportError, match="damaged or isn't a real PDF. Save it again"):
         rag.read_report(tmp_path / "broken.pdf")
+    (tmp_path / "broken.jpg").write_bytes(b"not a picture")
+    with pytest.raises(rag.ReportError, match="picture can't be opened. Save it as JPG or PNG"):
+        rag.read_report(tmp_path / "broken.jpg")
 
 
 def test_password_protected_pdf_is_explained(tmp_path):
@@ -64,8 +67,75 @@ def test_password_protected_pdf_is_explained(tmp_path):
     pdf.set_encryption(owner_password="lab", user_password="2045")
     pdf.add_page()
     pdf.output(tmp_path / "locked.pdf")
-    with pytest.raises(ValueError, match="password protected"):
+    with pytest.raises(ValueError, match="locked with a password. Save a copy without"):
         rag.read_report(tmp_path / "locked.pdf")
+
+
+def test_an_empty_picture_and_a_huge_one_are_explained(tmp_path, monkeypatch):
+    from PIL import Image
+
+    Image.new("RGB", (900, 1200), "white").save(tmp_path / "blank.jpg")
+    with pytest.raises(rag.ReportError, match="No text was found in this report. Take a clear photo"):
+        rag.read_report(tmp_path / "blank.jpg")
+    monkeypatch.setattr(ocr, "MAX_PIXELS", 1_000_000)
+    with pytest.raises(rag.ReportError, match="picture can't be opened"):
+        rag.read_report(tmp_path / "blank.jpg")
+
+
+def test_a_large_photo_is_made_smaller_and_turned_the_right_way(tmp_path):
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x0112] = 6  # taken with the phone held upright
+    Image.new("RGB", (8000, 6000), "white").save(tmp_path / "photo.jpg", exif=exif)
+    with Image.open(tmp_path / "photo.jpg") as photo:
+        small = ocr.prepare(photo)
+    assert small.size == (1950, 2600) and ocr.prepare(small).size == small.size
+
+
+def test_two_scans_are_read_one_after_the_other(tmp_path, monkeypatch):
+    """Two at once would need twice the memory. A digital PDF doesn't have to wait."""
+    import threading
+    import time
+
+    from PIL import Image
+
+    Image.new("RGB", (90, 90), "white").save(tmp_path / "photo.png")
+    reading, most, waited, pages = [], [], [], []
+
+    def slow(image):
+        reading.append(1)
+        most.append(len(reading))
+        time.sleep(0.2)
+        reading.pop()
+        return [ocr.Row("Haemoglobin  11.2", 1.0)], image
+
+    monkeypatch.setattr(ocr, "read_page", slow)
+
+    def visitor():
+        pages.extend(rag.read_report(tmp_path / "photo.png", on_wait=lambda: waited.append(1)))
+
+    visitors = [threading.Thread(target=visitor) for _ in range(3)]
+    for v in visitors:
+        v.start()
+    rag.read_report("samples/sample_lab_report.pdf", on_wait=lambda: pytest.fail("a digital report waited for a scan"))
+    for v in visitors:
+        v.join()
+    assert max(most) == 1 and len(pages) == 3 and len(waited) == 2
+
+
+def test_a_scan_that_fails_lets_the_next_one_in(tmp_path, monkeypatch):
+    (tmp_path / "broken.png").write_bytes(b"x")
+    for _ in range(2):
+        with pytest.raises(rag.ReportError):
+            rag.read_report(tmp_path / "broken.png", on_wait=lambda: pytest.fail("the first one still holds the turn"))
+
+
+def test_the_poor_sample_scan_is_still_for_someone_else():
+    from app.services import identity
+
+    [page] = rag.read_report("samples/sample_lab_report_scan.pdf")
+    assert identity.report_of_someone_else(page.text, "Ramesh Gupta") == "Ramesh Sharma"
 
 
 def test_tidy_only_fixes_what_is_certain():
@@ -112,8 +182,19 @@ def test_a_number_the_two_models_read_differently_is_marked(monkeypatch):
 
 
 def test_scan_in_another_script_is_reported(monkeypatch):
+    from PIL import Image
+
+    page = Image.new("RGB", (60, 80))
     rows = [ocr.Row("可：", 0.6), ocr.Row("H11.2 g/dL", 0.9)]  # what is left of a page in, say, Tamil
     monkeypatch.setattr(ocr, "read_page", lambda image: (rows, image))
-    assert rag._scanned_page(1, None).not_english
+    assert rag._scanned_page(1, page).not_english
     monkeypatch.setattr(ocr, "read_page", lambda image: ([ocr.Row("Haemoglobin 11.2 g/dL", 0.99)], image))
-    assert not rag._scanned_page(1, None).not_english
+    assert not rag._scanned_page(1, page).not_english
+
+
+def test_giving_memory_back_is_harmless_everywhere():
+    """On the Linux server freed memory stayed with the app: after a few photos the public demo was over 1000 MB."""
+    from app.core import memory
+
+    memory.use_one_pool()
+    memory.give_back()

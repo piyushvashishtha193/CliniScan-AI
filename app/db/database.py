@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS consultations (
     note_seconds         REAL,            -- processing time from audio to draft note
     patient_summary      TEXT,            -- plain-language instructions for the patient
     consent_at           TEXT,            -- when the doctor ticked that the patient agreed to be recorded
-    sources_json         TEXT             -- where each note line was said, see services/sources.py
+    sources_json         TEXT,            -- where each note line was said, see services/sources.py
+    saved_json           TEXT             -- demo: which parts are results from an earlier run, see services/saved.py
 );
 
 CREATE TABLE IF NOT EXISTS reports (
@@ -114,6 +115,7 @@ MIGRATIONS = [
     ("consultations", "patient_summary", "TEXT"),
     ("consultations", "consent_at", "TEXT"),
     ("consultations", "sources_json", "TEXT"),
+    ("consultations", "saved_json", "TEXT"),
     ("reports", "scanned", "INTEGER NOT NULL DEFAULT 0"),
     ("patients", "allergies", "TEXT"),
     ("patients", "conditions", "TEXT"),

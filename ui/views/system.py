@@ -5,7 +5,7 @@ import shared
 from app.core.logging import read_latencies
 from app.services import llm
 
-shared.header("System", "Timings and AI calls, for development.")
+shared.header("System", "For development: see how long each step takes and whether the AI calls worked.")
 
 shared.sheet_title("Time per stage (seconds)")
 latencies = read_latencies()

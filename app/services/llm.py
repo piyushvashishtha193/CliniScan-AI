@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.core import config
 from app.core.config import (
     GEMINI_API_KEY,
     GEMINI_FALLBACK_MODELS,
@@ -31,8 +32,16 @@ PROVIDERS = ("gemini", "ollama")
 MAX_ATTEMPTS = 3
 FALLBACK_ATTEMPTS = 2
 RETRY_STATUS = {429, 500, 502, 503, 504}
+BUSY = "The AI is busy right now. Please try again in a few minutes."
 
 _client = None
+
+
+class AIError(RuntimeError):
+    """An AI step failed. The text is for the person on the page and never holds the technical error: that is in the log."""
+
+    def __init__(self, message=BUSY):
+        super().__init__(message)
 
 
 def _get_client():
@@ -44,7 +53,7 @@ def _get_client():
     if _client is None:
         if not GEMINI_API_KEY:
             logger.error("Gemini API key is missing.")
-            raise ValueError("Gemini API key is missing. Add GEMINI_API_KEY to .env")
+            raise AIError("The Gemini API key is missing. Add GEMINI_API_KEY to .env.")
         from google import genai
         from google.genai import types
 
@@ -61,7 +70,7 @@ def _gemini(prompt, json_mode, schema, model):
     if not response.text:
         # Blocked or cut off (e.g. a safety filter): say so instead of failing later on None.
         reason = getattr((response.candidates or [None])[0], "finish_reason", None) or "no text returned"
-        raise RuntimeError(f"Gemini returned an empty reply ({reason}). Try again or switch to Local only.")
+        raise RuntimeError(f"Gemini returned an empty reply ({reason})")
     return response.text
 
 
@@ -76,7 +85,7 @@ def _context_for(prompt):
     """
     needed = len(prompt) / 2.5 + 2000  # English and Hinglish have about 3 characters per token
     if needed > OLLAMA_MAX_CONTEXT:
-        raise RuntimeError("This conversation is too long for the local model. Use Cloud, masked, for it.")
+        raise AIError("This conversation is too long for the local model. Use Cloud, masked, for it.")
     return next(size for size in (4096, 8192, 12288, OLLAMA_MAX_CONTEXT) if size >= needed)
 
 
@@ -99,7 +108,7 @@ def _ollama(prompt, json_mode, schema, model):
         response = httpx.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=300)
         response.raise_for_status()
     except httpx.ConnectError as e:
-        raise RuntimeError(f"Ollama isn't running at {OLLAMA_URL}. Start it with `ollama serve`.") from e
+        raise AIError("Ollama isn't running on this computer. Start it, or choose Cloud, masked.") from e
     return response.json()["message"]["content"]
 
 
@@ -126,6 +135,8 @@ def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):
     schema: optional Pydantic model the reply should match (enforced by Ollama;
             for Gemini it should also be described in the prompt).
     provider: "gemini" or "ollama"; defaults to LLM_PROVIDER from .env.
+
+    Raises AIError, whose text can be shown on the page.
     """
     provider = provider or LLM_PROVIDER
     if provider not in PROVIDERS:
@@ -144,9 +155,18 @@ def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
         logger.exception("LLM call failed.")
-        raise
+        raise _for_the_page(e) from e
     finally:
         _trace(stage, provider, model, time.perf_counter() - start, prompt, text, error, attempts)
+
+
+def _for_the_page(error):
+    if not config.DEMO_MODE:  # a visitor of the demo can't do anything about its setup
+        if isinstance(error, AIError):
+            return AIError(str(error))
+        if getattr(error, "code", None) in (401, 403) or "api key" in str(error).lower():
+            return AIError("Gemini didn't accept the API key. Check GEMINI_API_KEY in .env.")
+    return AIError()
 
 
 def _call_with_fallback(candidates, prompt, json_mode, schema):
@@ -165,8 +185,10 @@ def _call_with_fallback(candidates, prompt, json_mode, schema):
                 if not _is_temporary(e):
                     raise
                 logger.warning("%s busy (%s), attempt %d.", model, getattr(e, "code", type(e).__name__), attempt)
-                if _is_timeout(e) and i < len(candidates) - 1:
+                if _is_timeout(e) and (i < len(candidates) - 1 or config.DEMO_MODE):
                     break  # it already cost the full time limit: don't wait for the same model again
+                if config.DEMO_MODE and getattr(e, "code", None) == 429:
+                    break  # the visitors share one free limit, and it doesn't come back within seconds
                 if attempt < tries:
                     time.sleep(2 ** attempt)
     raise last_error

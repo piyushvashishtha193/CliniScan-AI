@@ -22,6 +22,7 @@ GREEN = (14, 90, 76)
 
 class _NotePDF(FPDF):
     draft = False
+    remark = ""  # at the bottom of every page
 
     def header(self):
         if self.draft:  # big diagonal mark, so an unreviewed note can't pass for a final one
@@ -34,14 +35,15 @@ class _NotePDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(120)
+        self.cell(140, 5, _clean(self.remark))
         self.cell(0, 5, f"Page {self.page_no()}", align="R")
 
 
-def note_pdf(note, patient, visit_date, reviewed):
+def note_pdf(note, patient, visit_date, reviewed, remark=""):
     """note: SOAPNote or its dict. Returns the PDF as bytes."""
     n = note if isinstance(note, dict) else note.model_dump()
     pdf = _NotePDF(format="A4")
-    pdf.draft = not reviewed
+    pdf.draft, pdf.remark = not reviewed, remark
     pdf.set_margins(18, 16, 18)
     pdf.set_auto_page_break(True, 18)
     pdf.add_page()
@@ -141,11 +143,11 @@ def med_title(m):
     return f"{name} {dose}".strip()
 
 
-def prescription_pdf(note, patient, visit_date, reviewed):
+def prescription_pdf(note, patient, visit_date, reviewed, remark=""):
     """A one-page prescription in the usual Indian OPD layout, from the note's plan."""
     n = note if isinstance(note, dict) else note.model_dump()
     pdf = _NotePDF(format="A4")
-    pdf.draft = not reviewed
+    pdf.draft, pdf.remark = not reviewed, remark
     pdf.set_margins(18, 16, 18)
     pdf.set_auto_page_break(True, 18)
     pdf.add_page()

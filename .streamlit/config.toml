@@ -29,6 +29,10 @@ secondaryBackgroundColor = "#175247"
 textColor = "#EAF3F0"
 borderColor = "#24574D"
 
+[client]
+# If something unexpected goes wrong, the page shows no error text. The details are in the log.
+showErrorDetails = "none"
+
 [browser]
 # Don't send usage statistics to Streamlit: this app handles patient data.
 gatherUsageStats = false

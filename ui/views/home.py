@@ -6,6 +6,7 @@ import streamlit as st
 import shared
 from app.core.config import DOCTOR_NAME, LIGHT_MODE
 from app.db import repository
+from app.services import safety
 
 now = datetime.now()
 greeting = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 17 else "Good evening"
@@ -17,15 +18,50 @@ earlier = [c for c in repository.list_drafts(limit=50) if c["created_at"][:10] <
 def summary():
     n = stats["to_review"]
     if n:
-        return f"{'One note is' if n == 1 else f'{n} notes are'} waiting for your approval."
-    return "Every note is approved." if today else "No visits recorded yet today."
+        return f"{'One note is' if n == 1 else f'{n} notes are'} waiting: open {'it' if n == 1 else 'them'} to check and approve."
+    return f"{'Every note is approved' if today else 'No visits recorded yet today'}. Start a new consultation."
 
 
+def sample(name):
+    """One of the demo patients, or {} if the visitor has deleted them."""
+    return next((p for p in repository.list_patients(name) if p["name"] == name), {})
+
+
+# ---------- Public demo: a visitor should see at first glance what this is ----------
+if shared.DEMO_MODE:
+    steps = [("mic", "Record the visit"), ("edit_note", "AI drafts the note"), ("fact_check", "Doctor checks and approves"),
+             ("prescriptions", "Prescription and patient instructions")]
+    ramesh, sunita = sample("Ramesh Gupta"), sample("Sunita Verma")
+    # The oldest of Sunita's visits with a medicine she is allergic to, also after the visitor has approved it
+    clash = [c["id"] for c in repository.list_consultations(sunita["id"]) if c["soap"] and safety.note_conflicts(c["soap"], sunita)] if sunita else []
+    with st.container(key="intro"):
+        shared.write_html(
+            '<h1 class="intro-title">CliniScan listens to a doctor’s visit and writes the note.</h1>'
+            '<div class="intro-sub">The doctor checks it, approves it and prints the prescription. Works with English, Hindi and Hinglish.</div>'
+            '<ol class="intro-steps">' + "".join(
+                f'<li><span class="icon" aria-hidden="true" translate="no">{icon}</span>{text}</li>' for icon, text in steps) + '</ol>'
+            '<h2 class="sheet-title">Try it yourself</h2>')
+        with st.container(key="intro-try", horizontal=True):
+            st.button("Write a note from a Hinglish visit", type="primary", icon=":material/play_circle:", on_click=shared.go,
+                      args=("consultation", ramesh.get("id")), disabled=not ramesh)
+            st.button("See the allergy check", icon=":material/warning:", on_click=shared.go, args=("review", min(clash, default=None)),
+                      disabled=not clash)
+            st.button("Ask a lab report", icon=":material/lab_panel:", on_click=shared.go, args=("reports", ramesh.get("id")),
+                      disabled=not ramesh)
+
+# ---------- Greeting ----------
+hello, status = f"{greeting}, {DOCTOR_NAME}", f"{now:%A}, {now.day} {now:%B}. {summary()}"
+if shared.DEMO_MODE:
+    shared.write_html('<h2 class="clinic-title">A sample clinic</h2>')
+    shared.demo_banner()
 col1, col2 = st.columns([4, 1.3], vertical_alignment="center")
 with col1:
-    shared.header(f"{greeting}, {DOCTOR_NAME}", f"{now:%A}, {now.day} {now:%B}. {summary()}")
-col2.button("New consultation", type="primary", icon=":material/mic:", width="stretch", on_click=shared.go,
-            args=("consultation",))
+    if shared.DEMO_MODE:
+        shared.sheet_title(hello, status)
+    else:
+        shared.header(hello, status)
+col2.button("New consultation", type="secondary" if shared.DEMO_MODE else "primary", icon=":material/mic:", width="stretch",
+            on_click=shared.go, args=("consultation",))
 
 # ---------- First run: say what to do ----------
 if not repository.has_consultations():

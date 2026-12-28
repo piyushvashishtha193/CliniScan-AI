@@ -5,20 +5,23 @@ PDF or photo -> pages (OCR for scans) -> line chunks -> embeddings -> one FAISS 
 so a question can only ever retrieve that patient's reports.
 """
 
-import json
+import io
 import logging
 import re
+import threading
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Annotated
 
 import numpy as np
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.core.config import EMBEDDING_MODEL, MAX_REPORT_PAGES
 from app.core.logging import log_latency
 from app.db import repository
 from app.db.database import index_file
-from app.services import llm, ocr, redaction
+from app.services import llm, notes, ocr, redaction
 from app.services.romanize import romanize
 
 logger = logging.getLogger(__name__)
@@ -33,43 +36,82 @@ IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 
 
 # ---------- File -> pages -> chunks ----------
+class ReportError(ValueError):
+    """Why a file can't be used and what to do instead, in words for the person who added it."""
+
+
 @dataclass
 class Page:
     number: int
     text: str
     scanned: bool = False
     check: list = field(default_factory=list)  # rows OCR was unsure about
-    image: object = None                       # the page picture, to compare a scan with its text
+    image: bytes = None                        # the page as a JPEG, to compare a scan with its text
     not_english: bool = False                  # parts are in a script OCR can't read (not English or Hindi)
 
 
-def read_report(path):
-    """Read a PDF, or a photo/scan as an image. Pages without real text go through OCR."""
-    if Path(path).suffix.lower() in IMAGE_TYPES:
-        from PIL import Image
+_one_scan_at_a_time = threading.Lock()  # two visitors reading scans at once would need twice the memory
 
-        with Image.open(path) as image:
-            return [_scanned_page(1, image)]
 
+@contextmanager
+def _scan_turn(on_wait=None):
+    """Wait until no other scan is being read. on_wait is called once if there is one."""
+    if not _one_scan_at_a_time.acquire(blocking=False):
+        if on_wait:
+            on_wait()
+        _one_scan_at_a_time.acquire()
+    try:
+        yield
+    finally:
+        _one_scan_at_a_time.release()
+
+
+def read_report(path, on_wait=None):
+    """
+    Read a PDF, or a photo/scan as an image. Pages without real text go through OCR, one report at a time.
+    Raises ReportError if the file can't be used.
+    """
+    pages = _read_picture(path, on_wait) if Path(path).suffix.lower() in IMAGE_TYPES else _read_pdf(path, on_wait)
+    if not any(p.text.strip() for p in pages):
+        raise ReportError("No text was found in this report. Take a clear photo of it in good light, from straight above.")
+    return pages
+
+
+def _read_picture(path, on_wait):
+    from PIL import Image
+
+    with _scan_turn(on_wait):
+        try:
+            with Image.open(path) as image:
+                image = ocr.prepare(image)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:  # what PIL raises for a broken file
+            raise ReportError("This picture can't be opened. Save it as JPG or PNG, or take a new photo.") from e
+        return [_scanned_page(1, image)]
+
+
+def _read_pdf(path, on_wait):
     import pdfplumber
     from pdfplumber.utils.exceptions import PdfminerException
 
-    pages = []
     try:
         with pdfplumber.open(path) as pdf:
             if MAX_REPORT_PAGES and len(pdf.pages) > MAX_REPORT_PAGES:
-                raise ValueError(f"it has {len(pdf.pages)} pages, and this demo reads up to {MAX_REPORT_PAGES}")
-            for number, page in enumerate(pdf.pages, start=1):
-                text = page.extract_text() or ""
-                if _is_scan(page, text):
-                    pages.append(_scanned_page(number, page.to_image(resolution=200).original.convert("RGB")))
-                else:
-                    pages.append(Page(number, _one_script(text)))
+                raise ReportError(f"This PDF has {len(pdf.pages)} pages, and only {MAX_REPORT_PAGES} can be read here. "
+                                  "Save the pages you need as a new PDF and add that.")
+            texts = [page.extract_text() or "" for page in pdf.pages]
+            scans = [_is_scan(page, text) for page, text in zip(pdf.pages, texts, strict=True)]
+            with _scan_turn(on_wait) if any(scans) else nullcontext():
+                return [_scanned_page(number, _picture_of(page)) if scan else Page(number, _one_script(text))
+                        for number, (page, text, scan) in enumerate(zip(pdf.pages, texts, scans, strict=True), start=1)]
     except PdfminerException as e:
         if "password" in repr(e).lower():
-            raise ValueError("it is password protected. Open it, save a copy without the password, and add that copy") from e
-        raise ValueError("the file is damaged or isn't a real PDF") from e
-    return pages
+            raise ReportError("This PDF is locked with a password. Save a copy without the password and add that.") from e
+        raise ReportError("This file is damaged or isn't a real PDF. Save it again as a PDF, or add a photo of the report.") from e
+
+
+def _picture_of(page):
+    resolution = min(200, ocr.MAX_SIDE * 72 / max(page.width, page.height))  # A4 at 200; a poster-sized page isn't drawn larger than OCR needs
+    return page.to_image(resolution=resolution).original.convert("RGB")
 
 
 def _one_script(text):
@@ -93,7 +135,15 @@ def _scanned_page(number, image):
     rows, image = ocr.read_page(image)
     not_english = any(ocr.UNREADABLE.search(r.text) for r in rows)
     return Page(number, "\n".join(r.text for r in rows), scanned=True, check=[r.text for r in rows if r.check],
-                image=image, not_english=not_english)
+                image=_jpeg(image), not_english=not_english)
+
+
+def _jpeg(image):
+    """Large enough to compare. The page stays in memory until the scan is saved, and as a full picture it takes about 12 MB."""
+    image.thumbnail((1400, 2000))
+    data = io.BytesIO()
+    image.save(data, "JPEG", quality=82)
+    return data.getvalue()
 
 
 def chunk_pages(pages, max_chars=CHUNK_CHARS, overlap_lines=CHUNK_OVERLAP_LINES):
@@ -206,7 +256,7 @@ def add_pages(patient_id, pages, filename, embedder, db_path=None, index_dir=Non
     # A Hindi scan is shown to the doctor in Hindi letters, like the picture; it is stored in Roman, like everything else
     chunks = chunk_pages([replace(p, text=_one_script(p.text)) for p in pages])
     if not chunks:
-        raise ValueError("no text was found in it")
+        raise ReportError("There is no text to save. Type in the values, or don't save this report.")
     with log_latency("rag_ingest"):
         # Embed first: if that fails, no half-added report is left in the database.
         vectors = embedder.encode([text for _, text in chunks])
@@ -281,7 +331,7 @@ def _words(text):
 
 # ---------- Answering ----------
 class _LLMAnswer(BaseModel):
-    answer: str
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     citations: list[int] = []
 
 
@@ -332,12 +382,10 @@ def answer_question(patient_id, question, embedder, provider=None, known_names=(
         stage="llm_rag", json_mode=True, schema=_LLMAnswer, provider=provider,
     )
     try:
-        parsed = _LLMAnswer.model_validate_json(reply.strip().removeprefix("```json").removesuffix("```"))
-    except ValidationError:
-        try:
-            parsed = _LLMAnswer(answer=json.loads(reply).get("answer", reply))
-        except Exception:
-            parsed = _LLMAnswer(answer=reply)
+        parsed = _LLMAnswer.model_validate_json(notes._strip_fences(reply))
+    except ValidationError as e:
+        logger.error("The answer about a report isn't valid: %s", e)
+        raise llm.AIError from e
 
     redaction_ = redactor.result("")
     sources = [hits[i - 1] for i in dict.fromkeys(parsed.citations) if 1 <= i <= len(hits)]

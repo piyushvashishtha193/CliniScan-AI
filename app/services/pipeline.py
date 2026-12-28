@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from app.services import alignment, diarization, notes, redaction, roles, safety, transcription
+from app.services import alignment, diarization, llm, notes, redaction, roles, safety, saved, transcription
 from app.services.romanize import join_names
 
 logger = logging.getLogger(__name__)
@@ -26,6 +26,7 @@ class ConsultationResult:
     warnings: list = field(default_factory=list)
     note: object = None         # SOAPNote with real names restored
     note_error: str | None = None
+    saved: list = field(default_factory=list)  # "speakers", "note": not from now but from an earlier run (services/saved.py)
 
     def labelled_text(self, redacted=True):
         """Transcript as 'Doctor: ...' lines. Redacted by default, because that's what may leave the machine."""
@@ -58,9 +59,9 @@ def listen(audio_path, whisper_model, diarization_pipeline=None, language=None, 
         stage("diarization")
         try:
             turns = diarization.diarize(diarization_pipeline, audio_path)
-        except Exception as e:
+        except Exception:
             logger.exception("Diarization failed.")
-            warnings.append(f"Speaker labels are off: diarization failed ({e}).")
+            warnings.append("Speaker labels are off: diarization failed.")
 
     if turns:
         utterances = alignment.align(result.segments, turns)
@@ -70,7 +71,7 @@ def listen(audio_path, whisper_model, diarization_pipeline=None, language=None, 
     return result, utterances, turns, warnings
 
 
-def _mask_and_label(result, utterances, turns, warnings, analyzer, provider, use_llm_roles, known_names, stage):
+def _mask_and_label(result, utterances, turns, warnings, analyzer, provider, use_llm_roles, known_names, stage, saved_roles=None):
     """The light half: mask identifiers, then work out who the doctor is."""
     stage("redaction")
     redactor = redaction.Redactor(analyzer, known_names=known_names)
@@ -80,7 +81,7 @@ def _mask_and_label(result, utterances, turns, warnings, analyzer, provider, use
     method, role_map = "none", {}
     if turns:
         stage("roles")
-        role_map, method = roles.label_roles(redacted, use_llm=use_llm_roles, provider=provider)
+        role_map, method = roles.label_roles(redacted, use_llm=use_llm_roles, provider=provider, saved=saved_roles)
         for u, r in zip(utterances, redacted, strict=True):
             u.speaker = r.speaker = role_map.get(u.speaker, u.speaker)
         utterances, redacted = _merge_same_speaker(utterances, redacted)
@@ -90,7 +91,8 @@ def _mask_and_label(result, utterances, turns, warnings, analyzer, provider, use
         utterances=utterances,
         redacted_utterances=redacted,
         redaction=redactor.result(""),
-        role_method=method,
+        role_method="llm" if method == "saved" else method,
+        saved=["speakers"] if method == "saved" else [],
         speaker_count=len(role_map),
         turns=turns,
         warnings=warnings,
@@ -125,10 +127,20 @@ def load_transcript(path):
 
 
 def run_transcript(path, analyzer=None, provider=None, patient_name="", on_stage=None):
-    """run_consultation for a recording that was turned into text earlier: everything after that runs now."""
+    """
+    run_consultation for a recording that was turned into text earlier: everything after that runs now. If the AI is busy in the
+    public demo, the speakers and the note come from an earlier run, and result.saved says so.
+    """
     stage = on_stage or (lambda name: None)
-    result = _mask_and_label(*load_transcript(path), analyzer, provider, True, [patient_name] if patient_name else [], stage)
-    return _with_note(result, provider, stage)
+    result = _mask_and_label(*load_transcript(path), analyzer, provider, True, [patient_name] if patient_name else [], stage,
+                             saved.speakers(path))
+    earlier = saved.note([{"speaker": u.speaker, "text": u.text} for u in result.utterances])
+    if not (result.saved and earlier):  # when the AI has just failed for the speakers, don't make the visitor wait for it again
+        _with_note(result, provider, stage)
+    if result.note is None and earlier:
+        result.note, result.note_error = earlier, None
+        result.saved.append("note")
+    return result
 
 
 def generate_note(result, provider=None):
@@ -139,7 +151,7 @@ def generate_note(result, provider=None):
         result.note_error = None
     except Exception as e:
         logger.exception("SOAP note generation failed.")
-        result.note, result.note_error = None, str(e)
+        result.note, result.note_error = None, str(e) if isinstance(e, llm.AIError) else llm.BUSY
     return result
 
 

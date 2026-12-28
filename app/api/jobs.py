@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="consultation-job")
 
 
+class NoSpeech(ValueError):
+    pass
+
+
 def submit(audio_path, patient, language, provider, models, consent=False, db_path=None):
     job_id = uuid.uuid4().hex[:12]
     repository.create_job(job_id, patient["id"], db_path=db_path)
@@ -38,7 +42,7 @@ def run_job(job_id, audio_path, patient, language, provider, models, consent=Fal
             provider=provider, patient_name=patient["name"], on_stage=stage,
         )
         if not result.utterances:
-            raise ValueError("No speech detected in this recording")
+            raise NoSpeech
         stage("saving")
         consultation_id = repository.save_consultation(
             patient["id"], result, language=language, llm_provider=provider,
@@ -48,7 +52,8 @@ def run_job(job_id, audio_path, patient, language, provider, models, consent=Fal
                               error=result.note_error, db_path=db_path)
     except Exception as e:
         logger.exception("Job %s failed.", job_id)
-        repository.update_job(job_id, status="failed", error=f"{type(e).__name__}: {e}", db_path=db_path)
+        error = "No speech was heard in this recording." if isinstance(e, NoSpeech) else "This recording couldn't be processed. The log says why."
+        repository.update_job(job_id, status="failed", error=error, db_path=db_path)
     finally:
         try:
             os.remove(audio_path)  # don't keep consultation audio around

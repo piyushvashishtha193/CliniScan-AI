@@ -65,6 +65,22 @@ After a change to the judge, `python -m eval.run_eval rejudge` scores the saved 
 Raw results: `eval/results/primock_2026-12-28.json`
 <!-- primock:end -->
 
+These are the first 10 consultations of PriMock57, 98 minutes, with Whisper `small` on a GTX 1650 and `gemini-3.1-flash-lite` (a few answers came from its
+backup model). The range is the best and the worst consultation.
+
+| | Result |
+|---|---|
+| Words wrong, missing or added (WER) | 23.0% (16–27%) |
+| The same without "um" and "uh", and with "ok" = "okay" | 16.5% (13–20%) |
+| Time given to the wrong speaker, missed or added (DER) | 19.7% (13–24%) |
+| Speech time with the right Doctor/Patient label | 91.9% (88–97%) |
+| Facts in the note that the conversation supports | 98.4% per note; 2 of 132 facts were wrong |
+| Real doctor's key points that are in the note | 96.3% |
+| Speed | 1 minute of audio takes 23 seconds |
+
+The note prompt was improved on these 10, so the note scores of 20 others (consultations 11-30) are fairer: 418 of 427 facts supported (98.1% per note), and
+80.8% of the real doctor's key points. Missed were for example "nil allergies", "non smoker", "looks well" and a peak flow reading.
+
 <!-- hinglish:start -->
 ### Self-recorded Hinglish clips
 
@@ -168,6 +184,7 @@ the medicine. Each demo visit was written 5 times before and after:
 | Wrong facts, PriMock57 consultations 1-10 | 3 of 156 | 2 of 132 |
 | Key points, consultations 1-10 | 90.7% | 96.3% |
 | Wrong facts, consultations 11-30 | 6 of 343 | 9 of 427 |
+| Key points, consultations 11-30 | 83.7% | 80.8% |
 
 Differences this small are chance: the same notes get slightly different scores each time. Examples in the rule were copied into notes ("stopped a
 week ago" when the patient had said two weeks), so it has none. A medicine that "didn't help" can still be called stopped (1 of 6).

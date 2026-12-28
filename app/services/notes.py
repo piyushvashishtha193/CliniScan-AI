@@ -6,6 +6,7 @@ import re
 
 from pydantic import BaseModel, Field, ValidationError, create_model
 
+from app.core import config
 from app.schemas.soap import SOAPNote
 from app.services import llm, redaction
 
@@ -69,7 +70,8 @@ def generate_soap_note(transcript, provider=None):
                 f"{prompt}\n\nYour previous reply was not valid:\n{e}\n"
                 "Return the corrected JSON only."
             )
-    raise ValueError(f"The LLM didn't return a valid SOAP note: {last_error}")
+    logger.error("The LLM didn't return a valid SOAP note: %s", last_error)
+    raise llm.AIError
 
 
 def _strip_fences(text):
@@ -128,7 +130,7 @@ def generate_patient_summary(note, known_names=(), language="hinglish", provider
     Only the plan is sent, masked with the known names and the ID patterns but not with spaCy, which tags capitalised
     symptoms as people. The greeting is added here, so the patient's name isn't sent. (`analyzer` is accepted for compatibility.)
     """
-    items = _plan_items(note if isinstance(note, dict) else note.model_dump())
+    items = plan_items(note)
     names = [known_names] if isinstance(known_names, str) else [x for x in known_names if x]
     redactor = redaction.Redactor(known_names=names)
     items = [(kind, masked) for (kind, _), masked in zip(items, redactor.redact_many([text for _, text in items]), strict=True)]
@@ -156,14 +158,21 @@ def generate_patient_summary(note, known_names=(), language="hinglish", provider
         logger.warning("Patient instructions: %d of %d lines need another try.", len(items) - len(done), len(items))
         prompt = f"{prompt}\n\nYour previous reply had these problems:\n{found}\nReturn the corrected JSON with all the lines."
 
+    if not done and config.DEMO_MODE:
+        raise llm.AIError  # not one usable line: the demo has better ones saved
     out = [done.get(i) or f"{words['labels'].get(kind, kind)}: {text}" for i, (kind, text) in enumerate(items, 1)]
     text = redactor.result("").restore("\n".join(out))
     text = re.sub(r"<PERSON_\d+>", "doctor", text)  # a tag the model made up: only the doctor is spoken about
-    return f"{words['greeting']} {names[0]},\n{text}" if names else text
+    return greet(text, names, language)
 
 
-def _plan_items(n):
+def greet(text, names, language):
+    return f"{LANGUAGES[language]['greeting']} {names[0]},\n{text}" if names else text
+
+
+def plan_items(note):
     """The parts of the note the patient needs, as (kind, text)."""
+    n = note if isinstance(note, dict) else note.model_dump()
     plan = n["plan"]
     items = [("Medicine", ", ".join(m[k] for k in ("name", "dose", "frequency", "duration", "instructions") if m.get(k)))
              for m in plan.get("medications") or []]

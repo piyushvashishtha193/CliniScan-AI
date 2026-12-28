@@ -91,7 +91,7 @@ def test_other_errors_are_not_retried(monkeypatch):
         raise ValueError("API key invalid")
 
     monkeypatch.setattr(llm, "_gemini", bad_key)
-    with pytest.raises(ValueError):
+    with pytest.raises(llm.AIError, match="didn't accept the API key"):
         llm.generate("hi", provider="gemini")
     assert len(calls) == 1
 

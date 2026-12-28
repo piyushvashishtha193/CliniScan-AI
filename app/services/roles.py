@@ -17,11 +17,11 @@ QUESTION_WORDS = re.compile(
 )
 
 
-def label_roles(utterances, use_llm=True, provider=None):
+def label_roles(utterances, use_llm=True, provider=None, saved=None):
     """
-    Pass redacted utterances: this text goes to the LLM.
+    Pass redacted utterances: this text goes to the LLM. saved: the LLM's earlier answer for this conversation, used if it fails now.
     Returns (roles, method): roles maps each speaker label to Doctor / Patient /
-    Attendant, method is "llm", "heuristic" or "single".
+    Attendant, method is "llm", "saved", "heuristic" or "single".
     """
     speakers = list(dict.fromkeys(u.speaker for u in utterances))
     if len(speakers) <= 1:
@@ -32,8 +32,11 @@ def label_roles(utterances, use_llm=True, provider=None):
             roles = _roles_from_llm(utterances, speakers, provider)
             if roles:
                 return roles, "llm"
+            logger.warning("The LLM's answer with the roles isn't valid.")
         except Exception:
-            logger.warning("LLM role labelling failed, using heuristic.", exc_info=True)
+            logger.warning("LLM role labelling failed.", exc_info=True)
+        if saved:
+            return saved, "saved"
 
     return _roles_from_questions(utterances, speakers), "heuristic"
 

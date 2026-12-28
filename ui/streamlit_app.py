@@ -11,11 +11,14 @@ for path in (UI_DIR, UI_DIR.parent):
         sys.path.insert(0, str(path))
 
 import shared  # noqa: E402
-from app.core.config import SHOW_SYSTEM_PAGE  # noqa: E402
+from app.core.config import LIGHT_MODE, SHOW_SYSTEM_PAGE  # noqa: E402
 from app.core.logging import setup_logging  # noqa: E402
+from app.core.memory import use_one_pool  # noqa: E402
 from app.db import repository  # noqa: E402
 
 setup_logging()
+if LIGHT_MODE:
+    use_one_pool()
 
 st.set_page_config(page_title="CliniScan AI", page_icon=str(UI_DIR / "icon.svg"), layout="wide")
 shared.load_styles(UI_DIR)
@@ -39,5 +42,6 @@ if SHOW_SYSTEM_PAGE:
 page = st.navigation(pages)
 shared.follow_navigation(page)
 shared.sidebar()
-shared.demo_banner()
+if page != shared.PAGES["home"]:  # Home says first what CliniScan is, and shows this below
+    shared.demo_banner()
 page.run()

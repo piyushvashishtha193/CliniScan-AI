@@ -6,7 +6,7 @@ import shared
 from app.api.models import models
 from app.db import repository
 from app.schemas.soap import SOAPNote
-from app.services import identity, notes, pipeline, roles, safety, sources
+from app.services import identity, llm, notes, pipeline, roles, safety, saved, sources
 
 settings = shared.settings()
 visit_id = st.session_state.get("review_id")
@@ -15,7 +15,8 @@ c = repository.get_consultation(visit_id) if visit_id else None
 # ---------- Nothing open: list the drafts ----------
 if not c:
     drafts = repository.list_drafts(limit=50)
-    shared.header("To review", "Notes wait here until you approve them." if drafts else "")
+    shared.header("To review", "Open a note, check it against the conversation and approve it." if drafts else
+                  "New notes wait here for you to check and approve.")
     with shared.card("drafts"):
         if not drafts:
             shared.sheet_title("Every note is approved", "The next recording will appear here as a draft.")
@@ -62,7 +63,7 @@ def swap_speakers():
             try:
                 note = pipeline.note_from_saved(swapped, patient["name"], models.analyzer, settings["provider"])
             except Exception as e:
-                st.error(f"Nothing was changed, because the note couldn't be written again: {e}")
+                shared.ai_failed(e, "Nothing was changed. ")
                 return
         st.session_state.pop(f"check-{c['id']}", None)
         st.session_state[f"version-{c['id']}"] = st.session_state.get(f"version-{c['id']}", 0) + 1
@@ -132,12 +133,16 @@ def sources_tab():
         if st.button(label, type="primary" if found is None else "secondary", icon=":material/search:"):
             with st.spinner("Looking through the conversation"):
                 try:
-                    result = sources.find_sources(c["transcript"], c["soap"], patient["name"], models.analyzer, settings["provider"])
-                    repository.set_sources(c["id"], result)
+                    result, earlier = saved.or_saved(
+                        lambda: sources.find_sources(c["transcript"], c["soap"], patient["name"], models.analyzer, settings["provider"]),
+                        lambda: saved.note_sources(c["transcript"], c["soap"]))
+                    repository.set_sources(c["id"], result, earlier)
                     st.rerun()
                 except Exception as e:
-                    st.error(f"Couldn't search the conversation: {e}")
+                    shared.ai_failed(e)
     if found is not None:
+        if "sources" in c["saved"]:
+            shared.saved_line()
         shared.sources_view(c["transcript"], c["soap"], found)
 
 
@@ -154,23 +159,27 @@ def patient_tab():
         with st.spinner("Writing the instructions"):
             try:
                 names = pipeline.names_in(c["transcript"], patient["name"], models.analyzer)
-                text = notes.generate_patient_summary(c["soap"], names, (language or "Hinglish").lower(),
-                                                      provider=settings["provider"])
-                repository.set_patient_summary(c["id"], text)
+                spoken = (language or "Hinglish").lower()
+                text, earlier = saved.or_saved(
+                    lambda: notes.generate_patient_summary(c["soap"], names, spoken, provider=settings["provider"]),
+                    lambda: saved.instructions(c["soap"], names, spoken))
+                repository.set_patient_summary(c["id"], text, earlier)
                 st.rerun()
             except notes.NothingToTell as e:
                 st.info(str(e), icon=":material/info:")
             except Exception as e:
-                st.error(f"Couldn't write the instructions: {e}")
+                shared.ai_failed(e)
     if c["patient_summary"]:
+        earlier = "instructions" in c["saved"]
+        if earlier:
+            shared.saved_line()
         shared.write_html(f'<div class="handout">{html.escape(c["patient_summary"])}</div>')
-        st.download_button("Download as text", c["patient_summary"], file_name=f"instructions_{c['id']}.txt",
+        st.download_button("Download as text", c["patient_summary"] + (f"\n\n{shared.saved_text()}" if earlier else ""), file_name=f"instructions_{c['id']}.txt",
                            icon=":material/download:")
 
 
 def next_patient():
     """Button callback: New consultation with nothing left over, neither the last patient nor the last recording."""
-    shared.close("consultation")
     st.session_state["intake"] = st.session_state.get("intake", 0) + 1  # a new number clears the recorder
     shared.go("consultation")
 
@@ -208,7 +217,9 @@ with col1:
     when = f"{shared.visit_date(c['created_at'])} at {shared.clock_time(c['created_at'])}"
     details = [shared.patient_meta(patient), when, shared.recording_length(c["audio_seconds"])]
     shared.header(patient["name"], ", ".join(d for d in details if d),
-                  f'<div class="tags head-tags">{shared.status_tag(c)}{shared.tags(patient)}</div>')
+                  f'<div class="tags head-tags">{shared.status_tag(c)}{shared.tags(patient)}</div>',
+                  "Print the prescription, or write the instructions for the patient." if c["reviewed"] else
+                  "Check the note against the conversation, correct it, then approve it.")
 if c["soap"]:
     with col2:
         shared.pdf_buttons(c, patient)
@@ -226,6 +237,9 @@ said = identity.said_by_someone_else(c["transcript"], patient["name"]) if not c[
 if said:
     st.warning(f"**Is this the right patient?** In this recording the patient gives the name **{shared.md(said[0])}** (at {shared.clock(said[1])}), "
                f"but the visit is in the record of **{shared.md(patient['name'])}**.", icon=":material/person_alert:")
+
+if {"speakers", "note"} & set(c["saved"]):
+    shared.saved_line()
 
 # ---------- Conversation next to the note ----------
 left, right = st.columns([5, 7], gap="medium")
@@ -246,15 +260,17 @@ with left, shared.card("transcript"):
 
 with right, shared.card("note"):
     if not c["soap"]:
-        shared.sheet_title("The note isn't written yet", "The conversation is saved. The AI service may have been busy.")
+        shared.sheet_title("The note isn't written yet", f"The conversation is saved. {llm.BUSY}")
         if st.button("Write the note", type="primary"):
             with st.spinner("Writing the note"):
                 try:
-                    note = pipeline.note_from_saved(c["transcript"], patient["name"], models.analyzer, settings["provider"])
-                    repository.update_note(c["id"], note, reviewed=False, llm_provider=settings["provider"])
+                    note, earlier = saved.or_saved(
+                        lambda: pipeline.note_from_saved(c["transcript"], patient["name"], models.analyzer, settings["provider"]),
+                        lambda: saved.note(c["transcript"]))
+                    repository.update_note(c["id"], note, reviewed=False, llm_provider=settings["provider"], saved=earlier)
                     st.rerun()
                 except Exception as e:
-                    st.error(f"Couldn't write the note: {e}")
+                    shared.ai_failed(e)
     else:
         tab_note, tab_sources, tab_rx, tab_patient = st.tabs(["Note", "Where it was said", "Prescription", "For the patient"])
         with tab_note:

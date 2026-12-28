@@ -68,7 +68,9 @@ def test_the_name_printed_on_a_report():
     assert identity.report_of_someone_else("मरीज का नाम: सुनीता वर्मा\nउम्र: 45", "Ramesh Gupta") == "Sunita Varma"
     assert identity.report_of_someone_else("Haemoglobin 11.2", "Ramesh Gupta") is None
     page = rag.read_report("samples/sample_lab_report.pdf")[0]
-    assert identity.report_of_someone_else(page.text, "Ramesh Gupta") == "Ramesh Sharma"  # same first name, other surname
+    assert "Patient: Ramesh Gupta Age: 62/M" in page.text  # the demo patient, so his own sample is added without a warning
+    assert identity.report_of_someone_else(page.text, "Ramesh Gupta") is None
+    assert identity.report_of_someone_else(page.text, "Ramesh Sharma") == "Ramesh Gupta"  # same first name, other surname
 
 
 def test_hindi_report_header_without_the_dot_is_masked():

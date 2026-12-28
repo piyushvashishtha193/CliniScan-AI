@@ -8,7 +8,7 @@ import streamlit as st
 
 import shared
 from app.api.models import models
-from app.core.config import LIGHT_MODE
+from app.core.config import DEMO_MODE, LIGHT_MODE
 from app.db import repository
 from app.services import llm, pipeline
 
@@ -29,13 +29,18 @@ def demo_visit(intake, patient):
     clip, transcript, language, about = shared.demo_visit(patient)
     shared.sheet_title("Demo visit", about)
     st.audio(str(clip))
-    st.info("**This recording was processed earlier.** Whisper and pyannote turned it into text and separated the two voices "
-            "on a laptop, because this free server is too small for them. Everything after that runs live when you press "
-            "the button: hiding personal details, finding out who the doctor is, and writing the note.",
-            icon=":material/history:")
     if st.button("Write the note from this visit", type="primary", icon=":material/play_circle:", key=f"demo-{intake}"):
         st.session_state["use_demo"] = intake
-    return DemoAudio(clip, language, transcript) if st.session_state.get("use_demo") == intake else None
+    box = st.empty()
+    if st.session_state.get("use_demo") != intake:
+        box.info("**This recording was processed earlier.** Whisper and pyannote turned it into text and separated the two voices "
+                 "on a laptop, because this free server is too small for them. Everything after that runs live when you press "
+                 "the button: hiding personal details, finding out who the doctor is, and writing the note.",
+                 icon=":material/history:")
+        return None, box
+    # On a phone the steps are further down, so say here that something is happening
+    box.info("**Writing the note.** This usually takes 10 to 30 seconds.", icon=":material/hourglass_top:")
+    return DemoAudio(clip, language, transcript), box
 
 
 def consent_box(key, language):
@@ -61,15 +66,16 @@ if not patient:
     st.stop()
 
 # ---------- Patient and settings ----------
-shared.chosen_patient("consultation", patient)
+shared.chosen_patient("consultation", patient, "Play the demo visit, then press the button to get its note." if LIGHT_MODE else
+                      "Ask for consent and tick the box, then record the visit or upload a recording.")
 
 left, right = st.columns([7, 5], gap="medium")
 with left, shared.card("record"):
     intake = st.session_state.setdefault("intake", 0)  # a new number clears the recorder after each visit
-    agreed = False
+    agreed, box = False, None
     if LIGHT_MODE:
         settings = shared.settings()
-        audio = demo_visit(intake, patient)
+        audio, box = demo_visit(intake, patient)
     else:
         shared.sheet_title("Record the visit", "Talk as you normally would. The recording is deleted once the note is written.")
         shared.settings_controls()
@@ -96,7 +102,7 @@ with right, shared.card("steps"):
     steps_box = st.empty()
     steps_box.markdown(shared.steps_html(set(earlier), details=earlier), unsafe_allow_html=True)
 
-problem = llm.problem(settings["provider"])
+problem = None if DEMO_MODE else llm.problem(settings["provider"])  # a visitor can't do anything about it
 if problem:
     st.warning(f"{problem} You can still record: the conversation is saved, and the note can be written later.",
                icon=":material/info:")
@@ -114,13 +120,15 @@ key = "|".join([hashlib.sha256(audio_bytes).hexdigest()[:16], str(language), set
 processed = st.session_state.setdefault("processed", {})
 failed = st.session_state.setdefault("failed", {})
 
+if box and (key in processed or key in failed):
+    box.empty()  # nothing is running
 if key in processed and repository.get_consultation(processed[key]):
     st.success("This recording is already in the patient's record.")
     st.button("Open the note", type="primary", on_click=shared.go, args=("review", processed[key]))
     st.stop()
 
 if key in failed:  # wait for the doctor, instead of trying again on every click
-    st.error(f"Couldn't process this recording: {failed[key]}", icon=":material/error:")
+    st.error(failed[key], icon=":material/error:")
     st.caption("Check that the file plays, or try a WAV or MP3 file.")
     st.button("Try again", type="primary", on_click=failed.pop, args=(key, None))
     st.stop()
@@ -168,13 +176,14 @@ try:
             patient_name=patient["name"], on_stage=on_stage,
         )
     if not result.utterances:
-        raise ValueError("no speech was heard in it")
-except Exception as e:  # unreadable audio, out of memory, ...
+        failed[key] = "No speech was heard in this recording."
+except Exception:  # unreadable audio, out of memory, ...
     logging.getLogger("cliniscan.ui").exception("Processing failed.")
-    failed[key] = str(e)
-    st.rerun()
+    failed[key] = "This recording couldn't be processed."
 finally:
     os.remove(path)
+if key in failed:
+    st.rerun()
 
 consultation_id = repository.save_consultation(
     patient["id"], result, language=language, llm_provider=settings["provider"],

@@ -2,7 +2,7 @@
 
 import base64
 import html
-import io
+import logging
 import re
 import shutil
 import time
@@ -12,12 +12,13 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from pydantic import ValidationError
 
 from app.core.config import CLINIC_ADDRESS, CLINIC_NAME, DEMO_MODE, DOCTOR_DEGREE, DOCTOR_NAME, DOCTOR_REG_NO
 from app.db import database as db
 from app.db import demo, repository
 from app.schemas.soap import SOAPNote
-from app.services import export, safety, sources
+from app.services import export, llm, safety, sources
 
 PAGES = {}  # filled by streamlit_app.py so pages can link to each other
 
@@ -95,10 +96,12 @@ OPEN_ITEM = {"review": "review_id", "patients": "profile_id", "consultation": "p
 
 
 def go(page, item_id=None):
-    """Button callback: open a page, optionally on one visit or patient."""
+    """Button callback: open a page on one visit or patient, or without one at its start, with nothing left open from before."""
     st.session_state.pop("just_approved", None)
-    if page in OPEN_ITEM and item_id is not None:
-        st.session_state[OPEN_ITEM[page]] = item_id
+    if page in OPEN_ITEM:
+        close(page)
+        if item_id is not None:
+            st.session_state[OPEN_ITEM[page]] = item_id
     st.session_state["go_to"] = page
 
 
@@ -172,11 +175,11 @@ def choose_patient(page, title, sub):
             add_patient(then=page)
 
 
-def chosen_patient(page, patient):
-    """Name, age and allergies of the patient chosen on a page, and the way back to the choice."""
+def chosen_patient(page, patient, todo):
+    """Name, age and allergies of the patient chosen on a page, what to do here, and the way back to the choice."""
     col1, col2 = st.columns([5, 1.2], vertical_alignment="center")
     with col1:
-        header(patient["name"], patient_meta(patient), f'<div class="head-tags">{tags(patient)}</div>')
+        header(patient["name"], patient_meta(patient), f'<div class="head-tags">{tags(patient)}</div>', todo)
     col2.button("Change patient", width="stretch", on_click=close, args=(page,))
 
 
@@ -277,6 +280,22 @@ def sent_to_ai(text, masked, local, what):
         st.code(text or "", language=None, wrap_lines=True)
 
 
+def saved_text(what="visit"):
+    return f"The AI is busy right now, so this is what it wrote for this {what} earlier."
+
+
+def saved_line(what="visit"):
+    """Goes with every result that comes from an earlier run (services/saved.py), so it is never taken for a new one."""
+    write_html(f'<div class="saved-line">{saved_text(what)}</div>')
+
+
+def ai_failed(error, before=""):
+    """One sentence for the person on the page, never the error itself: that is in the log."""
+    if not isinstance(error, llm.AIError):
+        logging.getLogger("cliniscan.ui").error("An AI step failed.", exc_info=error)
+    st.warning(before + (str(error) if isinstance(error, llm.AIError) else llm.BUSY), icon=":material/hourglass_top:")
+
+
 def report_row(r):
     pages = f"{r['pages']} page{'s' if r['pages'] != 1 else ''}" + (", read from a scan" if r["scanned"] else "")
     return (f'<div class="reg" style="min-height:40px"><div class="who">{html.escape(r["filename"])}'
@@ -297,9 +316,11 @@ def card(key):
     return st.container(border=True, key=f"card-{key}")
 
 
-def header(title, sub="", extra=""):
+def header(title, sub="", extra="", todo=""):
+    """todo: what to do on this page, for the pages where sub says who the patient is."""
     write_html(f'<h1 class="page-title">{html.escape(title)}</h1>'
-               + (f'<div class="page-sub">{html.escape(sub)}</div>' if sub else "") + extra + '<div class="page-end"></div>')
+               + (f'<div class="page-sub">{html.escape(sub)}</div>' if sub else "") + extra
+               + (f'<div class="page-todo">{html.escape(todo)}</div>' if todo else "") + '<div class="page-end"></div>')
 
 
 def sheet_title(title, sub=""):
@@ -307,14 +328,9 @@ def sheet_title(title, sub=""):
                + (f'<div class="sheet-sub">{html.escape(sub)}</div>' if sub else ""))
 
 
-def picture(image, alt):
-    """Show a PIL image inside the page itself: Streamlit 1.58 fails to serve images with Starlette 1.8+ (pinned below that)."""
-    image = image.copy()
-    image.thumbnail((1400, 2000))
-    data = io.BytesIO()
-    image.save(data, "JPEG", quality=82)
-    write_html(f'<img class="page-picture" alt="{html.escape(alt)}" '
-               f'src="data:image/jpeg;base64,{base64.b64encode(data.getvalue()).decode()}">')
+def picture(jpeg, alt):
+    """Show a picture inside the page itself: Streamlit 1.58 fails to serve images with Starlette 1.8+ (pinned below that)."""
+    write_html(f'<img class="page-picture" alt="{html.escape(alt)}" src="data:image/jpeg;base64,{base64.b64encode(jpeg).decode()}">')
 
 
 def patient_meta(p, phone=True):
@@ -332,8 +348,9 @@ def tags(p):
 
 
 def status_tag(consultation):
+    earlier = f' <span class="tag" title="{saved_text()}">Earlier result</span>' if "note" in consultation["saved"] else ""
     return ('<span class="tag approved">Approved</span>' if consultation["reviewed"]
-            else '<span class="tag draft">Draft</span>')
+            else '<span class="tag draft">Draft</span>') + earlier
 
 
 def complaint(consultation):
@@ -570,8 +587,9 @@ def note_editor(n, key, submit_label="Approve note"):
             "plan": {"medications": _meds(meds), "investigations": _list(investigations), "advice": _list(advice),
                      "follow_up": follow_up.strip() or None},
         })
-    except Exception as e:
-        st.error(f"Couldn't save the note: {e}")
+    except ValidationError:
+        logging.getLogger("cliniscan.ui").exception("The note from the form isn't valid.")
+        st.error("The note couldn't be saved. Check that the chief complaint is filled in and every medicine has a name, then try again.")
         return None
 
 
@@ -604,6 +622,7 @@ def prescription_button(consultation, patient, key):
 
 def _pdf_button(label, make, kind, consultation, patient, key):
     visit = visit_date(consultation["created_at"])
+    remark = saved_text() if "note" in consultation["saved"] else ""
     who = re.sub(r"[^\w-]+", "_", patient["name"]).strip("_") or "patient"
-    st.download_button(label, make(consultation["soap"], patient, visit, bool(consultation["reviewed"])), icon=":material/download:",
+    st.download_button(label, make(consultation["soap"], patient, visit, bool(consultation["reviewed"]), remark), icon=":material/download:",
                        file_name=f"{kind}_{who}_{visit.replace(' ', '')}.pdf", mime="application/pdf", key=key, width="stretch")

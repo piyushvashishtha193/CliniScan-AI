@@ -113,10 +113,11 @@ def test_consent_swap_sources_and_names(client, monkeypatch):
     assert client.post(f"/consultations/{cid}/sources?provider=ollama").status_code == 422  # too unreliable
 
     def busy(*a, **k):
-        raise RuntimeError("busy")
+        raise llm.AIError
 
     monkeypatch.setattr(llm, "generate", busy)
-    assert client.post(f"/consultations/{cid}/swap-speakers", json={}).status_code == 503
+    refused = client.post(f"/consultations/{cid}/swap-speakers", json={})
+    assert refused.status_code == 503 and refused.json()["detail"].endswith("weren't swapped. " + llm.BUSY)
     assert client.get(f"/consultations/{cid}").json()["transcript"][0]["speaker"] == "Patient"  # unchanged
 
 
@@ -129,7 +130,7 @@ def test_failed_job_is_reported(client, monkeypatch):
     patient = client.post("/patients", json={"name": "X Y"}).json()
     r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True}, files={"audio": ("a.wav", b"x", "audio/wav")})
     job = client.get(r.json()["status_url"]).json()
-    assert job["status"] == "failed" and "corrupt audio" in job["error"]
+    assert job["status"] == "failed" and job["error"] == "This recording couldn't be processed. The log says why."
 
 
 def test_health_and_metrics(client):

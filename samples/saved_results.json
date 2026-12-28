@@ -1,0 +1,532 @@
+{
+ "about": "Real results of the AI for the demo visits and sample reports, made by eval/demo_saved.py. The demo shows them when the AI is busy.",
+ "made_on": "2026-12-28",
+ "models": [
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest"
+ ],
+ "visits": {
+  "Sunita Verma": {
+   "transcript": "demo_hinglish.json",
+   "conversation": "66d230de01e1f1b535603be75e991c86ac2ddf84973763ba2d8bd84d50670254",
+   "speakers": {
+    "SPEAKER_01": "Doctor",
+    "SPEAKER_00": "Patient"
+   },
+   "note": {
+    "chief_complaint": "Weakness and increased thirst",
+    "subjective": {
+     "history_of_present_illness": "Patient sunita varma presents with generalized weakness for 2 weeks, associated with excessive thirst, waking up 3-4 times at night to urinate, and some weight loss.",
+     "symptoms": [
+      "Kamzori (weakness)",
+      "Baar baar pyaas lagti hain (increased thirst)",
+      "Raat ko peshaaip ke le teen chaar baar uthna parta hain (frequent nighttime urination)",
+      "Vajan bhi tora kam ho gaya hain (weight loss)",
+      "Thakaan rahti hain (fatigue)"
+     ],
+     "duration": "2 weeks",
+     "past_history": [],
+     "current_medications": [
+      "metformin 500, din mein do baar (forgot to take many times last month)"
+     ],
+     "allergies": [
+      "Penicillin (causes body rash)"
+     ]
+    },
+    "objective": {
+     "vitals": [
+      "BP 130/80"
+     ],
+     "examination_findings": []
+    },
+    "assessment": {
+     "provisional_diagnosis": [
+      "Diabetes mellitus out of control"
+     ],
+     "differential_diagnosis": []
+    },
+    "plan": {
+     "medications": [
+      {
+       "name": "metformin 500",
+       "dose": "500",
+       "frequency": "twice a day",
+       "duration": null,
+       "instructions": "take after meals"
+      }
+     ],
+     "investigations": [
+      "HbA1c test",
+      "fasting sugar test"
+     ],
+     "advice": [
+      "Reduce sweet intake",
+      "Walk for 30 minutes daily"
+     ],
+     "follow_up": "After 1 week with reports"
+    },
+    "disclaimer": "AI-generated draft for clinician review."
+   },
+   "sources": {
+    "Weakness and increased thirst": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Patient sunita varma presents with generalized weakness for 2 weeks, associated with excessive thirst, waking up 3-4 times at night to urinate, and some weight loss.": {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "denied": false
+    },
+    "Kamzori (weakness)": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Baar baar pyaas lagti hain (increased thirst)": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Raat ko peshaaip ke le teen chaar baar uthna parta hain (frequent nighttime urination)": {
+     "lines": [
+      2,
+      3
+     ],
+     "denied": false
+    },
+    "Vajan bhi tora kam ho gaya hain (weight loss)": {
+     "lines": [
+      3
+     ],
+     "denied": false
+    },
+    "Thakaan rahti hain (fatigue)": {
+     "lines": [
+      9
+     ],
+     "denied": false
+    },
+    "2 weeks": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "metformin 500, din mein do baar (forgot to take many times last month)": {
+     "lines": [
+      4,
+      5
+     ],
+     "denied": false
+    },
+    "Penicillin (causes body rash)": {
+     "lines": [
+      6,
+      7
+     ],
+     "denied": false
+    },
+    "BP 130/80": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "Diabetes mellitus out of control": {
+     "lines": [
+      4,
+      10
+     ],
+     "denied": false
+    },
+    "metformin 500, 500, twice a day, take after meals": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "HbA1c test": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "fasting sugar test": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "Reduce sweet intake": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "Walk for 30 minutes daily": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "After 1 week with reports": {
+     "lines": [
+      14
+     ],
+     "denied": false
+    }
+   },
+   "instructions": {
+    "hinglish": "Aapka sugar control mein nahi hai.\nMetformin 500, 500 din mein do baar khane ke baad lijiye.\nHbA1c test aur fasting sugar test karwaiye.\nMeethi cheezein kam khayiye.\nRoz 30 minute walk kijiye.\nReports ke sath 1 hafte baad doctor ke paas aayiye.",
+    "english": "Your diabetes is out of control.\nTake metformin 500, 500 twice a day after meals.\nDo an HbA1c test and a fasting sugar test.\nReduce your sweet intake.\nWalk for 30 minutes daily.\nSee the doctor after 1 week with your reports."
+   }
+  },
+  "Ramesh Gupta": {
+   "transcript": "demo_ramesh.json",
+   "conversation": "0c403463e6f0eca85e4a5d6c286cfef83fc9d48287bd90312b469cbb1ab9df24",
+   "speakers": {
+    "SPEAKER_01": "Doctor",
+    "SPEAKER_00": "Patient"
+   },
+   "note": {
+    "chief_complaint": "Knee pain",
+    "subjective": {
+     "history_of_present_illness": "Patient reports knee pain is much better with reduced pain on climbing stairs. Patient stopped amlodipine one week ago due to ankle swelling, which has now decreased.",
+     "symptoms": [
+      "Knee pain"
+     ],
+     "duration": null,
+     "past_history": [],
+     "current_medications": [
+      "amlodipine 5 (stopped 1 week ago)"
+     ],
+     "allergies": []
+    },
+    "objective": {
+     "vitals": [
+      "BP 156/94"
+     ],
+     "examination_findings": []
+    },
+    "assessment": {
+     "provisional_diagnosis": [],
+     "differential_diagnosis": []
+    },
+    "plan": {
+     "medications": [
+      {
+       "name": "telmisartan",
+       "dose": "40 mg",
+       "frequency": "once a day",
+       "duration": null,
+       "instructions": null
+      }
+     ],
+     "investigations": [
+      "creatinine and potassium blood test"
+     ],
+     "advice": [
+      "Reduce salt in diet"
+     ],
+     "follow_up": "After two weeks, bring reports"
+    },
+    "disclaimer": "AI-generated draft for clinician review."
+   },
+   "sources": {
+    "Knee pain": {
+     "lines": [
+      0,
+      1
+     ],
+     "denied": false
+    },
+    "Patient reports knee pain is much better with reduced pain on climbing stairs.": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Patient stopped amlodipine one week ago due to ankle swelling, which has now decreased.": {
+     "lines": [
+      3,
+      5
+     ],
+     "denied": false
+    },
+    "amlodipine 5 (stopped 1 week ago)": {
+     "lines": [
+      3
+     ],
+     "denied": false
+    },
+    "BP 156/94": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "telmisartan, 40 mg, once a day": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "creatinine and potassium blood test": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "Reduce salt in diet": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "After two weeks, bring reports": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    }
+   },
+   "instructions": {
+    "hinglish": "Aapko ghutne ka dard hai.\nTelmisartan 40 mg din mein ek baar lijiye.\nCreatinine aur potassium ka blood test karwana hai.\nKhane mein namak kam kijiye.\nDo hafte baad reports ke sath aaiye.",
+    "english": "Your problem is knee pain.\nTake telmisartan 40 mg once a day as prescribed by the doctor.\nYou need a creatinine and potassium blood test.\nReduce salt in your diet.\nCome back for a follow-up after two weeks and bring your reports."
+   }
+  },
+  "Aarav Mehta": {
+   "transcript": "demo_transcript.json",
+   "conversation": "634bed685ecfa128927d05324b60f22f640c09e098da53b641f18cd2b2219d34",
+   "speakers": {
+    "SPEAKER_00": "Doctor",
+    "SPEAKER_01": "Patient"
+   },
+   "note": {
+    "chief_complaint": "Diarrhea",
+    "subjective": {
+     "history_of_present_illness": "Patient presents with loose and watery stools for the last three days, going to the toilet six to seven times a day, accompanied by lower abdominal pain on the left side.",
+     "symptoms": [
+      "Diarrhea",
+      "Loose and watery stool",
+      "Lower abdominal pain"
+     ],
+     "duration": "Three days",
+     "past_history": [],
+     "current_medications": [],
+     "allergies": []
+    },
+    "objective": {
+     "vitals": [],
+     "examination_findings": []
+    },
+    "assessment": {
+     "provisional_diagnosis": [],
+     "differential_diagnosis": []
+    },
+    "plan": {
+     "medications": [],
+     "investigations": [],
+     "advice": [],
+     "follow_up": null
+    },
+    "disclaimer": "AI-generated draft for clinician review."
+   },
+   "sources": {
+    "Diarrhea": {
+     "lines": [
+      1,
+      2
+     ],
+     "denied": false
+    },
+    "Patient presents with loose and watery stools for the last three days, going to the toilet six to seven times a day, accompanied by lower abdominal pain on the left side.": {
+     "lines": [
+      1,
+      3,
+      5,
+      11,
+      13
+     ],
+     "denied": false
+    },
+    "Loose and watery stool": {
+     "lines": [
+      3
+     ],
+     "denied": false
+    },
+    "Lower abdominal pain": {
+     "lines": [
+      3,
+      11
+     ],
+     "denied": false
+    },
+    "Three days": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    }
+   },
+   "instructions": {}
+  }
+ },
+ "reports": {
+  "sample_lab_report.pdf": {
+   "HbA1c kitna hai?": {
+    "answer": "HbA1c is 7.8 % (Reference range: 4.0 - 5.6) [1].",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 0,
+      "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Gupta Age: 62/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0"
+     }
+    ],
+    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1>: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1,
+     "ID": 1
+    }
+   },
+   "Is haemoglobin low?": {
+    "answer": "Yes, haemoglobin is low at \"11.2 g/dL\" (reference range: \"13.0 - 17.0 g/dL\") [1].",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 0,
+      "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Gupta Age: 62/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0"
+     }
+    ],
+    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1>: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1,
+     "ID": 1
+    }
+   },
+   "Vitamin D kitna hai?": {
+    "answer": "Not found in the uploaded reports.",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 0,
+      "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Gupta Age: 62/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0"
+     }
+    ],
+    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1>: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1,
+     "ID": 1
+    }
+   }
+  },
+  "sample_lab_report_scan.pdf": {
+   "HbA1c kitna hai?": {
+    "answer": "HbA1c is 7.8 % (reference range: 4.0 -5.6) [1].",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 1,
+      "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Sharma Age: 45/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0"
+     }
+    ],
+    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1,
+     "ID": 1
+    }
+   },
+   "Is haemoglobin low?": {
+    "answer": "Yes, haemoglobin is low at 11.2 g/dL (reference range: 13.0-17.0 g/dL) [1].",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 1,
+      "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Sharma Age: 45/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0"
+     }
+    ],
+    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1,
+     "ID": 1
+    }
+   },
+   "Vitamin D kitna hai?": {
+    "answer": "Not found in the uploaded reports.",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 1,
+      "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Sharma Age: 45/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0"
+     }
+    ],
+    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1,
+     "ID": 1
+    }
+   }
+  },
+  "sample_lab_report_hindi_scan.pdf": {
+   "HbA1c kitna hai?": {
+    "answer": "HbA1c 7.8 % hai (saamaany sima: 4.0 - 5.6) [1].",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 1,
+      "text": "siti pathology lab, jaypur\nmarij ka naam: sunita varma\numah 45 varsh ling: mahila\ntaarikh : 12 navambar 2026\njaanch  parinaam  ikaai  saamaany sima\nhaemoglobin  11.2  g/dL  13.0 - 17.0\nshret rakt koshikaae  9800  /cumm  4000-11000\nplatelet count  2.1  lakh/cumm  1.5 - 4.5\nkhaali pet sugar  142  mg/dL  70 -100\nkhaane ke baad sugar  198  mg/dL  70-140\nHbA1c  7.8  %  4.0 - 5.6\nESR  26  mm/hr  0 -15"
+     }
+    ],
+    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date 12 navambar 2026, page 1)\nsiti pathology lab, <PLACE_1>\nmarij ka naam: <PERSON_1>\numah 45 varsh ling: mahila\ntaarikh : 12 navambar 2026\njaanch  parinaam  ikaai  saamaany sima\nhaemoglobin  11.2  g/dL  13.0 - 17.0\nshret rakt koshikaae  9800  /cumm  4000-11000\nplatelet count  2.1  lakh/cumm  1.5 - 4.5\nkhaali pet sugar  142  mg/dL  70 -100\nkhaane ke baad sugar  198  mg/dL  70-140\nHbA1c  7.8  %  4.0 - 5.6\nESR  26  mm/hr  0 -15",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1
+    }
+   },
+   "Is haemoglobin low?": {
+    "answer": "Yes, haemoglobin is low at 11.2 g/dL (reference range: 13.0 - 17.0 g/dL) [1].",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 1,
+      "text": "siti pathology lab, jaypur\nmarij ka naam: sunita varma\numah 45 varsh ling: mahila\ntaarikh : 12 navambar 2026\njaanch  parinaam  ikaai  saamaany sima\nhaemoglobin  11.2  g/dL  13.0 - 17.0\nshret rakt koshikaae  9800  /cumm  4000-11000\nplatelet count  2.1  lakh/cumm  1.5 - 4.5\nkhaali pet sugar  142  mg/dL  70 -100\nkhaane ke baad sugar  198  mg/dL  70-140\nHbA1c  7.8  %  4.0 - 5.6\nESR  26  mm/hr  0 -15"
+     }
+    ],
+    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date 12 navambar 2026, page 1)\nsiti pathology lab, <PLACE_1>\nmarij ka naam: <PERSON_1>\numah 45 varsh ling: mahila\ntaarikh : 12 navambar 2026\njaanch  parinaam  ikaai  saamaany sima\nhaemoglobin  11.2  g/dL  13.0 - 17.0\nshret rakt koshikaae  9800  /cumm  4000-11000\nplatelet count  2.1  lakh/cumm  1.5 - 4.5\nkhaali pet sugar  142  mg/dL  70 -100\nkhaane ke baad sugar  198  mg/dL  70-140\nHbA1c  7.8  %  4.0 - 5.6\nESR  26  mm/hr  0 -15",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1
+    }
+   },
+   "Vitamin D kitna hai?": {
+    "answer": "Not found in the uploaded reports.",
+    "sources": [
+     {
+      "page": 1,
+      "scanned": 1,
+      "text": "siti pathology lab, jaypur\nmarij ka naam: sunita varma\numah 45 varsh ling: mahila\ntaarikh : 12 navambar 2026\njaanch  parinaam  ikaai  saamaany sima\nhaemoglobin  11.2  g/dL  13.0 - 17.0\nshret rakt koshikaae  9800  /cumm  4000-11000\nplatelet count  2.1  lakh/cumm  1.5 - 4.5\nkhaali pet sugar  142  mg/dL  70 -100\nkhaane ke baad sugar  198  mg/dL  70-140\nHbA1c  7.8  %  4.0 - 5.6\nESR  26  mm/hr  0 -15"
+     }
+    ],
+    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date 12 navambar 2026, page 1)\nsiti pathology lab, <PLACE_1>\nmarij ka naam: <PERSON_1>\numah 45 varsh ling: mahila\ntaarikh : 12 navambar 2026\njaanch  parinaam  ikaai  saamaany sima\nhaemoglobin  11.2  g/dL  13.0 - 17.0\nshret rakt koshikaae  9800  /cumm  4000-11000\nplatelet count  2.1  lakh/cumm  1.5 - 4.5\nkhaali pet sugar  142  mg/dL  70 -100\nkhaane ke baad sugar  198  mg/dL  70-140\nHbA1c  7.8  %  4.0 - 5.6\nESR  26  mm/hr  0 -15",
+    "masked": {
+     "PLACE": 1,
+     "PERSON": 1
+    }
+   }
+  }
+ }
+}

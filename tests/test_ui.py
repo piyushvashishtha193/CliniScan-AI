@@ -158,14 +158,14 @@ def test_a_failed_swap_changes_nothing(visit, monkeypatch):
     from app.services import pipeline
 
     def busy(*a, **k):
-        raise RuntimeError("busy")
+        raise RuntimeError("tile 7 is out of memory")
 
     monkeypatch.setattr(pipeline, "note_from_saved", busy)
     before = repository.get_consultation(visit[1])
     app = open_page("review", review_id=visit[1])
     press(app, "Swap Doctor and Patient")
     press(app, "Swap Doctor and Patient", "Swap and write the note again")
-    assert "Nothing was changed" in " ".join(e.value for e in app.error)
+    assert [w.value for w in app.warning] == ["Nothing was changed. The AI is busy right now. Please try again in a few minutes."]
     assert repository.get_consultation(visit[1]) == before
 
 
@@ -318,7 +318,7 @@ def test_sample_reports_and_example_questions_are_for_the_demo_only(visit, monke
 
 
 def test_the_sample_report_warns_too(visit, monkeypatch):
-    """Regression: a sample put Ramesh Sharma's report into any record without the warning."""
+    """Regression: a sample put Ramesh's report into any record without the warning."""
     from app.core import config
     from app.services import rag
 
@@ -329,17 +329,55 @@ def test_the_sample_report_warns_too(visit, monkeypatch):
     app = open_page("reports", reports_patient_id=visit[0])
     press(app, "Digital report")
     warning = " ".join(w.value for w in app.warning)
-    assert "Is this the right patient?" in warning and "Ramesh Sharma" in warning and "Asha Verma" in warning
+    assert "Is this the right patient?" in warning and "Ramesh Gupta" in warning and "Asha Verma" in warning
     press(app, "Digital report", "Don't save")
     assert saved == []
     press(app, "Digital report")
     press(app, "Digital report", "Save it here anyway")
     assert saved == [visit[0]]
 
-    ramesh = repository.create_patient("Ramesh Sharma")
+    ramesh = repository.create_patient("Ramesh Gupta")
     app = open_page("reports", reports_patient_id=ramesh)
     press(app, "Digital report")
     assert saved == [visit[0], ramesh] and not app.warning  # his own report: saved straight away
+
+
+def test_the_page_says_that_your_own_file_is_welcome(visit, monkeypatch):
+    from app.core import config
+
+    full = page_text(open_page("reports", reports_patient_id=visit[0]))
+    assert "Add your own report" in full and "PDF, scan or photo, up to 100 MB." in full
+    assert "real patient" not in full and "No report with you?" not in full  # a clinic adds real reports
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    monkeypatch.setattr(config, "MAX_REPORT_MB", 5)
+    monkeypatch.setattr(config, "MAX_REPORT_PAGES", 5)
+    app = open_page("reports", reports_patient_id=visit[0])
+    text = page_text(app)
+    parts = ["Add your own report", "PDF, scan or photo, up to 5 MB and 5 pages.", "Please don't upload a real patient's report. Cover the name first.",
+             "This file is larger than 5 MB", "**No report with you?** Try one of these:"]
+    assert [text.index(p) for p in parts] == sorted(text.index(p) for p in parts)
+    assert app.get("file_uploader")[0].proto.max_upload_size_mb == 5
+    press(app, "Add report")
+    assert "Choose a PDF, scan or photo of up to 5 MB first." in " ".join(w.value for w in app.warning)
+
+
+def test_a_report_that_cannot_be_read_says_what_to_do(visit, monkeypatch):
+    from app.core import config
+    from app.services import rag
+
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+
+    def shown(error):
+        def read(path, on_wait=None):
+            raise error
+
+        monkeypatch.setattr(rag, "read_report", read)
+        app = open_page("reports", reports_patient_id=visit[0])
+        press(app, "Digital report")
+        return [e.value for e in app.error]
+
+    assert shown(rag.ReportError("This PDF has 8 pages. Save fewer.")) == ["This PDF has 8 pages. Save fewer."]
+    assert shown(RuntimeError("tile cannot extend outside image")) == ["This report couldn't be read. Try again, or add a clear photo of it."]
 
 
 # ---------- The bar after approval ----------
@@ -415,3 +453,120 @@ def test_the_bar_is_hidden_while_editing_and_confirming(approved):
     note["plan"]["medications"] = [{"name": "Augmentin 625"}]
     confirming = just_approved(approved, **{f"check-{approved[1]}": note})
     assert "Approve anyway" in buttons(confirming) and "Next patient" not in buttons(confirming)
+
+
+# ---------- New consultation never keeps the last patient ----------
+def test_new_consultation_asks_for_the_patient_again(visit):
+    """Regression: from Home it opened with the patient chosen before, so a visit could land in the wrong record."""
+    app = open_page(patient_id=visit[0])  # chosen earlier, then back to Home
+    press(app, "New consultation")
+    assert "Choose the patient" in page_text(app) and "patient_id" not in app.session_state
+    repository.approve_note(visit[1], SOAPNote.model_validate(VALID))
+    app = open_page("review", patient_id=visit[0])  # "Every note is approved" has the same button
+    press(app, "New consultation")
+    assert "Choose the patient" in page_text(app) and "patient_id" not in app.session_state
+
+
+def test_new_consultation_from_a_record_keeps_that_patient(visit):
+    app = open_page("patients", profile_id=visit[0], patient_id=repository.create_patient("Ravi Rao"))
+    press(app, "New consultation")
+    assert app.session_state["patient_id"] == visit[0] and "Asha Verma</h1>" in page_text(app)
+
+
+# ---------- One line on every page: what to do there ----------
+def test_every_page_says_what_to_do(visit, monkeypatch):
+    import re
+
+    from app.core import config
+
+    monkeypatch.setattr(config, "SHOW_SYSTEM_PAGE", True)
+    patient, cid = visit
+
+    def line(page=None, **state):
+        text = page_text(open_page(page, **state))
+        assert text.count("<h1") == 1
+        found = re.search(r'<div class="page-todo">(.+?)</div>', text) or re.search(r'<div class="page-sub">(.+?)</div>', text)
+        return found.group(1)
+
+    assert "One note is waiting: open it to check and approve." in line()
+    assert line("consultation").startswith("Choose the patient")
+    assert line("consultation", patient_id=patient).startswith("Ask for consent")
+    assert line("review").startswith("Open a note") and line("review", review_id=cid).startswith("Check the note")
+    assert line("reports").startswith("Choose the patient") and line("reports", reports_patient_id=patient).startswith("Add a lab report")
+    assert line("patients").startswith("Find a patient") and line("patients", profile_id=patient).startswith("Open an earlier visit")
+    repository.approve_note(cid, SOAPNote.model_validate(VALID))
+    assert line("review").startswith("New notes wait here") and line("review", review_id=cid).startswith("Print the prescription")
+    assert "Every note is approved. Start a new consultation." in line()
+
+
+# ---------- What a visitor sees first ----------
+BIG_LINE = "CliniScan listens to a doctor’s visit and writes the note."
+
+
+@pytest.fixture
+def demo(visit, tmp_path, monkeypatch):
+    """The public demo: made-up patients in a folder of the visitor's own."""
+    import sys
+
+    open_page()  # puts ui/ on the path
+    shared = sys.modules["shared"]
+    monkeypatch.setattr(shared, "DEMO_MODE", True)
+    monkeypatch.setattr(shared, "DEMO_DIR", tmp_path / "demo")
+    monkeypatch.setattr(database, "workspace", database.workspace)  # restored after the test
+
+
+def test_the_demo_first_says_what_it_is(demo):
+    app = open_page()
+    blocks = [m.value for m in app.main.markdown]
+    assert BIG_LINE in blocks[0] and "Works with English, Hindi and Hinglish." in blocks[0]
+    text = " ".join(blocks)
+    order = [BIG_LINE, "Record the visit", "AI drafts the note", "Doctor checks and approves", "Prescription and patient instructions",
+             "Try it yourself", "A sample clinic", "made-up patients", "Good ", "s visits</h2>", "Recent patients"]
+    places = [text.index(part) for part in order]
+    assert places == sorted(places)
+    assert text.count("Demo with made-up patients") == 1 and text.count("<h1") == 1
+    assert [b.label for b in app.main.button if b.proto.type == "primary"] == ["Write a note from a Hinglish visit"]
+
+
+def test_the_full_app_has_no_introduction(visit):
+    app = open_page()
+    assert BIG_LINE not in page_text(app) and "A sample clinic" not in page_text(app) and "Try it yourself" not in page_text(app)
+    assert 'class="page-title">Good ' in page_text(app)
+
+
+def test_the_three_buttons_open_the_right_page(demo):
+    app = open_page()
+    press(app, "Write a note from a Hinglish visit")
+    assert app.session_state["current_page"] == "consultation" and "Ramesh Gupta</h1>" in page_text(app)
+    app = open_page()
+    press(app, "See the allergy check")
+    assert app.session_state["current_page"] == "review" and "Sunita Verma</h1>" in page_text(app)
+    assert "Augmentin 625: patient is allergic to Penicillin" in " ".join(e.value for e in app.error)
+    app = open_page(reports_patient_id=1)  # another patient, left open by an earlier look
+    press(app, "Ask a lab report")
+    assert app.session_state["current_page"] == "reports" and "Ramesh Gupta</h1>" in page_text(app)
+
+
+def test_the_digital_sample_goes_straight_into_rameshs_record(demo, monkeypatch):
+    from app.core import config
+    from app.services import rag
+
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    monkeypatch.setattr(rag, "add_pages", lambda patient, pages, filename, embedder:
+                        repository.add_report(patient, filename, len(pages), [(1, pages[0].text)]))
+    app = open_page()
+    press(app, "Ask a lab report")
+    app.switch_page("views/reports.py")
+    assert "HbA1c kitna hai?" not in buttons(app)
+    press(app, "Digital report")
+    assert not app.warning and "sample_lab_report.pdf" in page_text(app) and "HbA1c kitna hai?" in buttons(app)
+
+
+def test_the_buttons_are_off_when_the_visitor_deleted_their_patients(demo, tmp_path):
+    app = open_page()
+    [copy] = (tmp_path / "demo").glob("*/*.db")
+    for p in repository.list_patients(db_path=copy):
+        repository.delete_patient(p["id"], db_path=copy)
+    app.run()
+    assert not app.exception
+    assert [b.label for b in app.main.button if b.disabled] == ["Write a note from a Hinglish visit", "See the allergy check", "Ask a lab report"]

@@ -1,5 +1,6 @@
 """REST API. Run with `uvicorn app.api.main:app`; docs at /docs."""
 
+import logging
 import os
 import tempfile
 from contextlib import asynccontextmanager
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 from app.api import jobs
 from app.api.models import models
@@ -55,6 +57,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 secured = [Depends(require_key)]
+logger = logging.getLogger(__name__)
+
+
+@app.exception_handler(llm.AIError)
+def ai_failed(request, error):
+    return JSONResponse({"detail": str(error)}, 503)
 
 
 @app.get("/health")
@@ -160,8 +168,8 @@ def swap_speakers(consultation_id: int, body: SwapRequest):
         name = repository.get_patient(c["patient_id"])["name"]
         try:
             note = pipeline.note_from_saved(roles.swap(c["transcript"]), name, models.analyzer, provider)
-        except Exception as e:  # nothing has been changed yet
-            raise HTTPException(503, f"Couldn't write the note again, so the labels weren't swapped: {e}") from e
+        except llm.AIError as e:  # nothing has been changed yet
+            raise HTTPException(503, f"Couldn't write the note again, so the labels weren't swapped. {e}") from e
     repository.swap_speakers(consultation_id, note, provider)
     return _consultation_or_404(consultation_id)
 
@@ -241,8 +249,11 @@ async def add_report(patient_id: int, report: UploadFile = File(..., description
     try:
         # OCR takes seconds per page: run it in a worker thread so other requests aren't blocked.
         report_id, n, pages = await run_in_threadpool(rag.ingest_report, patient_id, path, report.filename, models.embedder)
+    except rag.ReportError as e:
+        raise HTTPException(422, str(e)) from e
     except (ValueError, OSError) as e:
-        raise HTTPException(422, f"Couldn't read this report: {e}") from e
+        logger.exception("Reading a report failed.")
+        raise HTTPException(422, "This report couldn't be read. Try again, or send a clear photo of it.") from e
     finally:
         os.remove(path)
     return ReportAdded(report_id=report_id, chunks=n, scanned_pages=sum(p.scanned for p in pages),

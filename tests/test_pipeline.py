@@ -59,7 +59,7 @@ def test_diarization_error_becomes_warning(monkeypatch):
         raise RuntimeError("bad audio")
     monkeypatch.setattr(diarization, "diarize", boom)
     result = pipeline.process_audio("x.wav", fake_whisper(), diarization_pipeline=object())
-    assert "bad audio" in result.warnings[0]
+    assert result.warnings == ["Speaker labels are off: diarization failed."]
 
 
 def test_to_turns_sorts_by_start():

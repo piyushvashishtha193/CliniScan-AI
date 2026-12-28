@@ -75,8 +75,8 @@ def save_consultation(patient_id, result, language=None, llm_provider=None, note
         cur = conn.execute(
             """INSERT INTO consultations (patient_id, language, audio_seconds, transcript_json,
                    redacted_transcript, soap_json, role_method, llm_provider, reviewed, reviewed_at,
-                   masked_json, note_seconds, consent_at, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   masked_json, note_seconds, consent_at, saved_json, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 patient_id,
                 language or result.transcription.language,
@@ -91,17 +91,18 @@ def save_consultation(patient_id, result, language=None, llm_provider=None, note
                 json.dumps(result.redaction.counts),
                 note_seconds,
                 _now() if consent else None,
+                json.dumps(getattr(result, "saved", [])),
                 _now(),
             ),
         )
         return cur.lastrowid
 
 
-def update_note(consultation_id, note, reviewed=True, llm_provider=None, db_path=None):
+def update_note(consultation_id, note, reviewed=True, llm_provider=None, saved=None, db_path=None):
     """
     Replace the note: the doctor's reviewed version, or a regenerated draft (reviewed=False, with the provider that wrote it).
     Patient instructions written from the old note are cleared if the note changed, so a
-    stale dose can never be handed to the patient.
+    stale dose can never be handed to the patient. saved: True or False for a note that was written again (see _mark_saved).
     """
     note_json = note.model_dump_json()
     with connect(db_path) as conn:
@@ -113,6 +114,15 @@ def update_note(consultation_id, note, reviewed=True, llm_provider=None, db_path
                    reviewed_at = ? WHERE id = ?""",
             (note_json, note_json, int(reviewed), llm_provider, _now() if reviewed else None, consultation_id),
         )
+        if saved is not None:
+            _mark_saved(conn, consultation_id, "note", saved)
+
+
+def _mark_saved(conn, consultation_id, part, saved):
+    """Remember whether a part of the visit ("speakers", "note", "sources", "instructions") is a result from an earlier run (services/saved.py)."""
+    parts = json.loads(conn.execute("SELECT saved_json FROM consultations WHERE id = ?", (consultation_id,)).fetchone()[0] or "[]")
+    parts = [p for p in parts if p != part] + ([part] if saved else [])
+    conn.execute("UPDATE consultations SET saved_json = ? WHERE id = ?", (json.dumps(parts), consultation_id))
 
 
 def approve_note(consultation_id, note, db_path=None):
@@ -147,18 +157,22 @@ def swap_speakers(consultation_id, note=None, llm_provider=None, db_path=None):
     with connect(db_path) as conn:
         conn.execute("UPDATE consultations SET transcript_json = ?, redacted_transcript = ?, role_method = 'doctor', sources_json = NULL WHERE id = ?",
                      (json.dumps(roles.swap(c["transcript"]), ensure_ascii=False), sent, consultation_id))
+        for part in ("speakers", "sources") + (("note", "instructions") if note else ()):
+            _mark_saved(conn, consultation_id, part, False)
         if note:
             conn.execute("UPDATE consultations SET soap_json = ?, llm_provider = ?, reviewed = 0, reviewed_at = NULL, patient_summary = NULL WHERE id = ?",
                          (note.model_dump_json(), llm_provider, consultation_id))
 
 
-def set_sources(consultation_id, sources, db_path=None):
+def set_sources(consultation_id, sources, saved=False, db_path=None):
     with connect(db_path) as conn:
+        _mark_saved(conn, consultation_id, "sources", saved)
         conn.execute("UPDATE consultations SET sources_json = ? WHERE id = ?", (json.dumps(sources, ensure_ascii=False), consultation_id))
 
 
-def set_patient_summary(consultation_id, text, db_path=None):
+def set_patient_summary(consultation_id, text, saved=False, db_path=None):
     with connect(db_path) as conn:
+        _mark_saved(conn, consultation_id, "instructions", saved)
         conn.execute("UPDATE consultations SET patient_summary = ? WHERE id = ?", (text, consultation_id))
 
 
@@ -235,6 +249,7 @@ def _consultation(row):
     d["soap"] = json.loads(d.pop("soap_json")) if d["soap_json"] else None
     d["masked"] = json.loads(d.pop("masked_json") or "{}")
     d["sources"] = json.loads(d.pop("sources_json") or "null")
+    d["saved"] = json.loads(d.pop("saved_json") or "[]")
     return d
 
 

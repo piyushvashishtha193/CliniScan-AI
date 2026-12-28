@@ -20,19 +20,24 @@ So `ui/requirements.txt` is used there, and `requirements.txt` stays for the ful
 
 ## Memory
 
-Streamlit gives an app between 690 MB and 2.7 GB. Measured on Windows with the light version, one visitor
-(Linux can differ a little):
+Streamlit gives an app between 690 MB and 2.7 GB. Measured on Windows with the light version (Linux can differ a little):
 
 | After | Memory |
 |---|---|
-| Start | 165 MB |
-| Name masking loaded | 272 MB |
-| Search model loaded, PDF report added | 359 MB |
-| Reading a scan in English | 422 MB, with a short peak of 588 MB |
-| Reading a scan in Hindi | 440 MB, with a short peak of 609 MB |
+| Start | 163 MB |
+| Name masking loaded | 254 MB |
+| Search model loaded, PDF report added | 345 MB |
+| Reading a scan in English | 411 MB, with a short peak of 501 MB |
+| Reading a scan in Hindi | 427 MB, with a short peak of 541 MB |
+| Two visitors reading a scan at the same moment | 428 MB, with a short peak of 554 MB |
+| The same with a 5-page scan and a 50 megapixel photo | short peak of 593 MB |
 
-Two things keep it low: the int8 search model (about 100 MB less than the full one, same lines found for all 25 eval
-questions) and finding text on a smaller copy of a scan (the peak was 1,081 MB before, all 26 eval rows still correct).
+What keeps it low:
+
+- the int8 search model: about 100 MB less than the full one, same lines found for all 25 eval questions
+- finding text on a smaller copy of a scan: the peak was 1,081 MB before, all 26 eval rows still correct
+- one scan at a time: the second visitor sees that another scan is being read, and theirs starts when it is finished
+- large photos are made smaller while they are opened, and page pictures are kept as small JPEGs until the scan is saved
 
 These are real memory (RSS). Task Manager can show about 1 GB more as "commit": `faiss` reserves it but doesn't use it.
 
@@ -74,6 +79,16 @@ To check, write the demo note for Sunita Verma and open **What the AI was sent**
 - All visitors share your Gemini key and its free quota. Use a separate key for the demo, without billing, so nobody can
   cost you money. You can delete it any time in Google AI Studio.
 - If the page says it has gone over its resource limits: **Manage app** (bottom right) → **Reboot app**.
+
+## Make the saved results again
+
+When Gemini is busy, the demo shows results from `samples/saved_results.json`. After changing a prompt, a demo transcript or a sample report:
+
+```bash
+python -m eval.demo_saved      # about 30 calls of Gemini
+```
+
+Read the file before you commit it. `tests/test_busy.py` fails if it doesn't fit the samples any more.
 
 ## Make the demo transcript again
 

@@ -1,0 +1,60 @@
+# Limits
+
+Everything CliniScan can't do, or does only partly, with the numbers behind it. How they were measured is in [EVALUATION.md](EVALUATION.md).
+
+## Not for real patients
+
+- This is a portfolio project, not a medical device. All output is a draft for a clinician to review. Only mock and public data is used.
+- Google's [terms](https://ai.google.dev/gemini-api/terms) don't allow the Gemini API in clinical practice, also not when it is paid for. With a free key Google may use
+  the text to improve its products, and people may read it.
+- No user accounts: one clinic, one doctor. In demo mode every visitor gets a separate copy with made-up patients, gone when they refresh.
+
+## Speech
+
+- Hinglish is not measured yet. That needs recordings of real people, and the English numbers don't say how well it works.
+- Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
+- In English, 23.0% of the words were wrong, missing or added, and 91.9% of the speech time had the right Doctor/Patient label. One button swaps the labels.
+- pyannote took most pairs of male computer voices for one speaker. Two real men in one room have not been tested.
+- Processing runs in the page, so leaving the page mid-way stops it. The API runs its jobs in a single worker thread.
+
+## Notes
+
+- Mistakes still happen, which is why a note stays a draft until the doctor approves it. On 20 consultations that were not used to improve the prompt, 9 of 427
+  facts were wrong, and 80.8% of the real doctor's key points were in the note (96.3% on the 10 that were used).
+- The judge that counts them is also Gemini. It was checked against 5 notes that another AI model, not a clinician, had read next to the conversations.
+- When the main Gemini model is busy or its free limit is used up, a backup model writes the note. On three difficult consultations it put prescribed medicines
+  under "Advice" or left them out in 10 of 11 notes. This has not been tested on the main model yet.
+- "Where it was said" gave 6 of 60 lines from other patients' notes a source, most of them because they are true for this patient too. It needs the cloud model: the small
+  local one pointed to the wrong sentence for 12 of 20 lines, so it is switched off in local mode.
+
+## Privacy
+
+- Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into).
+  Of 90 unseen cities and addresses in Hindi, it hid 68 completely. Unusual names and places can slip through; the selected patient's own name is always hidden.
+  Check it with `python -m eval.masking_eval`.
+- The local mode is private, but its 3B model is not good enough for real notes: about 1 in 4 facts was wrong (31 of 131, against 3 of 156 with Gemini in the same
+  test), including doses nobody had said. In one test it prescribed penicillin to a patient who had just said she was allergic to it. The app marks these notes with
+  a warning, and looks for drug allergies in the conversation by rules, without an LLM.
+
+## Safety checks
+
+- The allergy check covers common drug groups and brands only, and reads only the prescription list, not the advice. It is a safety net, not an interaction database.
+- Allergies said in the visit are also found by rules. On 20 new conversations they found 9 of 10 ("Disprin suit nahi karti" is missed), and
+  took a medicine for an allergy once in the 10 without one.
+- The name check only works if the patient says their name. In 57 mock consultations it caught 41 names, all correctly; in some of the others the name was never said.
+  Names that sound almost the same can slip through.
+- Consent is a tick box. It records what the doctor ticks, not what the patient said.
+
+## Lab reports
+
+- OCR reads printed English and Hindi. It does not read handwriting or other scripts (the app says so when it sees one), and it can misread a letter or a reference range
+  on a poor scan, so the doctor compares every scan with its text before it is saved.
+- All test reports, in English and in Hindi, were made up and simple. Real ones have other layouts, stamps and folds, and will be harder.
+
+## The live demo
+
+- Its free server is too small for the speech models, so nothing can be recorded there. The demo visits were turned into text on a laptop earlier, and the page says so.
+  The two Hinglish visits have computer voices: they show the app, but say nothing about its accuracy.
+- All visitors share one free Gemini key. When Gemini is busy or its limit is used up, the three demo visits and the example questions show a real result that was
+  saved earlier, always with the line "The AI is busy right now, so this is what it wrote for this visit earlier." A visitor's own report, question or changed note
+  has no saved result: the page asks to try again in a few minutes.
