@@ -9,7 +9,7 @@ import shared
 from app.api.models import models
 from app.core.config import DEMO_MODE, MAX_REPORT_MB
 from app.db import repository
-from app.services import rag
+from app.services import identity, rag
 
 settings = shared.settings()
 patient = shared.open_patient("profile_id")
@@ -87,9 +87,32 @@ def delete_report(report):
         st.rerun()
 
 
+def other_name_warning(name):
+    st.warning(f"**Is this the right patient?** The report is for **{shared.md(name)}**, but you are in the record of "
+               f"**{shared.md(patient['name'])}**.", icon=":material/person_alert:")
+
+
+@st.dialog("Before this report is saved")
+def check_name(filename, pages, name):
+    other_name_warning(name)
+    col1, col2 = st.columns(2)
+    if col1.button("Don't save", type="primary", width="stretch"):
+        st.rerun()
+    if col2.button("Save it here anyway", width="stretch"):
+        try:
+            with st.spinner("Saving the report"):
+                rag.add_pages(patient["id"], pages, filename, models.embedder)
+        except Exception as e:
+            st.error(f"Couldn't save this report: {e}")
+            return
+        st.rerun()
+
+
 @st.dialog("Check what was read", width="large")
-def check_scan(filename, pages):
+def check_scan(filename, pages, name):
     """A misread digit in a lab value matters, so the doctor compares scans with their text before saving."""
+    if name:
+        other_name_warning(name)
     st.write("This is a scan or photo, so the text was read from the picture. Compare the values and correct any mistakes.")
     texts = []
     for page in pages:
@@ -131,7 +154,8 @@ def add_report(upload):
             pages = rag.read_report(path)
             if not any(p.text.strip() for p in pages):
                 raise ValueError("no text was found in it")
-            if not any(p.scanned for p in pages):
+            name = identity.report_of_someone_else("\n".join(p.text for p in pages), patient["name"])
+            if not name and not any(p.scanned for p in pages):
                 rag.add_pages(patient["id"], pages, upload.name, models.embedder)
                 st.toast(f"Added {upload.name}", icon=":material/description:")
                 return
@@ -140,7 +164,10 @@ def add_report(upload):
         return
     finally:
         os.remove(path)
-    check_scan(upload.name, pages)
+    if any(p.scanned for p in pages):
+        check_scan(upload.name, pages, name)
+    else:
+        check_name(upload.name, pages, name)
 
 
 def add_sample_report():

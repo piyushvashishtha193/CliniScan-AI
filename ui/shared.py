@@ -17,7 +17,7 @@ from app.core.config import CLINIC_ADDRESS, CLINIC_NAME, DEMO_MODE, DOCTOR_DEGRE
 from app.db import database as db
 from app.db import demo, repository
 from app.schemas.soap import SOAPNote
-from app.services import export, safety
+from app.services import export, safety, sources
 
 PAGES = {}  # filled by streamlit_app.py so pages can link to each other
 
@@ -28,7 +28,7 @@ DEMO_CLIP = SAMPLES / "demo_consultation.wav"
 # The light version starts from these, chosen by the patient's sex so the voice fits: recording, saved transcript, language, what it is
 DEMO_VISITS = {
     "F": (SAMPLES / "demo_hinglish.wav", SAMPLES / "demo_hinglish.json", "hi",
-          "A made-up 70 second visit in Hinglish. Both voices are computer voices."),
+          "A made-up 70 second visit of Sunita Verma in Hinglish. Both voices are computer voices."),
     "M": (DEMO_CLIP, SAMPLES / "demo_transcript.json", "en",
           "A 75 second mock consultation in English, from PriMock57 (CC BY 4.0)."),
 }
@@ -329,17 +329,38 @@ def steps_html(done=None, active=None, times=None, details=None):
     return "".join(rows)
 
 
-def transcript(utterances):
-    """utterances: dicts with speaker/start/text."""
+def transcript(utterances, links=True):
+    """utterances: dicts with speaker/start/text. Each line has an id, so that sources_view can link to it (links=False for a second copy)."""
     out = []
-    for u in utterances:
+    for i, u in enumerate(utterances):
         kind = " patient" if u["speaker"] != "Doctor" else ""
-        out.append(f'<div class="turn{kind}"><div class="who">{html.escape(u["speaker"])}'
-                   f'<small class="num">{_clock(u["start"])}</small></div><p>{html.escape(u["text"])}</p></div>')
+        out.append(f'<div class="turn{kind}"{f' id="said-{i}"' if links else ""}><div class="who">{html.escape(u["speaker"])}'
+                   f'<small class="num">{clock(u["start"])}</small></div><p>{html.escape(u["text"])}</p></div>')
     write_html("".join(out))
 
 
-def _clock(seconds):
+def sources_view(utterances, note, found):
+    """Each line of the note opens to show the words it comes from; the time jumps to that place in the conversation."""
+    groups = {}
+    for heading, text in sources.note_lines(note):
+        source = found.get(text)
+        lines = source["lines"] if source else []
+        label = html.escape(" ".join(text.split()))
+        if not lines:
+            hint = "Not found in the conversation. Check it." if source else "New or changed since the search."
+            groups.setdefault(heading, []).append(f'<div class="unsaid{"" if source else " new"}">{label}<small>{hint}</small></div>')
+            continue
+        quotes = "".join(f'<div class="quote"><a href="#said-{i}">{html.escape(utterances[i]["speaker"])}, {clock(utterances[i]["start"])}</a>'
+                         f'<p>{html.escape(utterances[i]["text"])}</p></div>' for i in lines)
+        missing = sources.missing_numbers(text, [utterances[i]["text"] for i in lines])
+        hint = ("The conversation says the opposite. Check it." if source["denied"] else
+                f'{", ".join(missing)} {"is" if len(missing) == 1 else "are"} not in these words. Check it.' if missing else "")
+        summary = f"{label}<small>{hint}</small>" if hint else label
+        groups.setdefault(heading, []).append(f'<details{" class=check" if hint else ""}><summary>{summary}</summary>{quotes}</details>')
+    write_html('<dl class="facts said">' + "".join(f"<dt>{heading}</dt><dd>{''.join(rows)}</dd>" for heading, rows in groups.items()) + "</dl>")
+
+
+def clock(seconds):
     return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
 
 

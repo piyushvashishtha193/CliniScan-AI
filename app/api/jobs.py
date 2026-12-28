@@ -19,14 +19,14 @@ logger = logging.getLogger(__name__)
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="consultation-job")
 
 
-def submit(audio_path, patient, language, provider, models, db_path=None):
+def submit(audio_path, patient, language, provider, models, consent=False, db_path=None):
     job_id = uuid.uuid4().hex[:12]
     repository.create_job(job_id, patient["id"], db_path=db_path)
-    _executor.submit(run_job, job_id, audio_path, patient, language, provider, models, db_path)
+    _executor.submit(run_job, job_id, audio_path, patient, language, provider, models, consent, db_path)
     return job_id
 
 
-def run_job(job_id, audio_path, patient, language, provider, models, db_path=None):
+def run_job(job_id, audio_path, patient, language, provider, models, consent=False, db_path=None):
     def stage(name):
         repository.update_job(job_id, status="running", stage=name, db_path=db_path)
 
@@ -42,7 +42,7 @@ def run_job(job_id, audio_path, patient, language, provider, models, db_path=Non
         stage("saving")
         consultation_id = repository.save_consultation(
             patient["id"], result, language=language, llm_provider=provider,
-            note_seconds=time.perf_counter() - start, db_path=db_path,
+            note_seconds=time.perf_counter() - start, consent=consent, db_path=db_path,
         )
         repository.update_job(job_id, status="done", stage="done", consultation_id=consultation_id,
                               error=result.note_error, db_path=db_path)

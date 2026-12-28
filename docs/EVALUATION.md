@@ -1,6 +1,6 @@
 # CliniScan AI: Evaluation
 
-Every number in this file comes from `eval/run_eval.py`. Raw per-consultation results are in `eval/results/`.
+The main numbers in this file come from `eval/run_eval.py`; the other sections say how they were measured. Raw per-consultation results are in `eval/results/`.
 
 ## How to run
 
@@ -138,6 +138,27 @@ The same 10 PriMock57 consultations, with the notes written by Ollama `qwen2.5:3
 
 Typical mistakes are doses and times nobody said ("1 tablet, twice a day") and the patient's own remedies as advice. A few of the 31 are
 the judge counting an empty field. This is a very small model; a bigger one doesn't fit the 4 GB GPU next to Whisper.
+
+## Where it was said (28 Dec 2026)
+
+`python -m eval.sources_eval` takes the 10 notes of the last PriMock57 run and adds six lines from another patient's note to each.
+
+| | Result |
+|---|---|
+| Lines of the note that got a place in the conversation | 228 of 228 |
+| 50 random ones, read (by an AI, not a clinician) | 50 in the right place |
+| Lines from other patients: "not found" | 46 of 60 |
+| Lines from other patients: "the conversation says the opposite" | 8 of 60 |
+| Lines from other patients that got a source | 6 of 60: 4 are true for this patient too ("pink urine"), 2 only partly ("weakness" for "a little run-down") |
+
+At first the model gave a symptom as said when the patient had denied it ("Any vomiting?" "No."). Now it has to answer "said" or "denied" for
+each line. The local model `qwen2.5:3b` pointed to the wrong sentence for 12 of 20 lines of a short visit, so this is off in local mode.
+
+## The patient's name (28 Dec 2026)
+
+In 57 PriMock57 consultations (typed transcripts) the check found the patient's name in 41, all correctly. In some of the others the name was
+never said, or was removed from the transcript. The rules were improved on these consultations. On 24 made-up Indian clinic sentences written
+afterwards it found 11 of 12 names and took none of the 12 other sentences for a name.
 
 ## Speaker labels: the faster setting (28 Dec 2026)
 

@@ -100,6 +100,24 @@ header[data-testid="stHeader"] { background: transparent; }
 .turn .who small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); line-height: 1.2; }
 .turn p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 
+.turn { scroll-margin-top: 72px; }
+.turn:target { background: #FFF4D1; box-shadow: inset 3px 0 0 #C99A12; }
+
+/* Where each line of the note was said */
+.said dt { padding: 3px 0; }
+.said summary { cursor: pointer; padding: 3px 0; }
+.said .check summary small { margin-left: 17px; }
+.said summary:hover, .said details[open] summary { color: var(--green); }
+.said .unsaid::before { content: "!"; display: inline-block; width: 18px; height: 18px; margin: 0 6px; border-radius: 50%;
+  background: #FFF4D1; color: #7A5B00; font-size: 13px; font-weight: 700; line-height: 18px; text-align: center; }
+.said .unsaid { padding: 3px 0; }
+.said .unsaid::before { margin-left: 0; }
+.said .unsaid.new::before { content: none; }
+.said small { display: block; font-size: 14px; color: #7A5B00; }
+.said .unsaid.new small { color: var(--soft); }
+.said .quote { margin: 4px 0 8px 16px; padding-left: 10px; border-left: 2px solid var(--rule); }
+.said .quote p { margin: 0; font-size: 15px; line-height: 1.45; color: #3B4A46; }
+
 /* ---------- Note ---------- */
 .stMarkdown h3.soap { font-size: 17px; font-weight: 640; color: var(--green); margin: 14px 0 0; padding: 0 0 5px; border-bottom: 1px solid var(--rule); }
 .complaint { font-size: 21px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005em; }

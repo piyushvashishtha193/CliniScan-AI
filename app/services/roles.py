@@ -95,3 +95,11 @@ def _roles_from_questions(utterances, speakers):
     roles[doctor] = "Doctor"
     roles[patient] = "Patient"
     return roles
+
+
+SWAP = {"Doctor": "Patient", "Patient": "Doctor"}
+
+
+def swap(utterances):
+    """The stored conversation with Doctor and Patient exchanged, for when the AI mixed them up. An attendant stays."""
+    return [u | {"speaker": SWAP.get(u["speaker"], u["speaker"])} for u in utterances]

@@ -27,8 +27,10 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | `app/services/roles.py` | Which speaker is the doctor |
 | `app/services/redaction.py` | Masking identifiers, restoring them after the LLM call |
 | `app/services/indian_names.py` | Common Indian names and cities, compared by sound, for what spaCy misses |
+| `app/services/identity.py` | Is this the right patient? Compares the name said in a recording or printed on a report with the open record |
 | `app/services/llm.py` | Gemini / Ollama calls, retries, call trace |
 | `app/services/notes.py` | SOAP prompt and validation |
+| `app/services/sources.py` | For each line of the note, the lines of the conversation that say it |
 | `app/services/rag.py` | Report ingestion, retrieval, cited answers |
 | `app/services/export.py` | Printable note and prescription PDFs (DRAFT watermark until approved) |
 | `app/services/safety.py` | Prescribed medicines vs known allergies |
@@ -51,6 +53,10 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | Note format | Pydantic schema, JSON output, one retry on validation error | A note that can be stored, edited and checked | Free-text nuance is lost |
 | Human in the loop | Every note is saved as a draft; the doctor edits and approves it next to the transcript | Clinical responsibility stays with the doctor | One more step per visit |
 | Choosing the patient | *New consultation* always starts by asking for the patient, unless opened from a patient's page | A visit can't land in the previous patient's record by accident | One more click |
+| Right patient | The name the patient gives, and the name printed on a report, are compared by sound with the open record. Only a warning | "Varma" and "Verma" are one name, "Ramesh" and "Rakesh" are two; a mother may give her own name | Says nothing if no name is said |
+| Consent | A tick box for every visit, before the recorder can be used; the time is stored with the visit, and the API needs `consent=true` | Nobody should be recorded without knowing | It records what the doctor ticks, not what the patient said |
+| Mixed-up speakers | One button swaps Doctor and Patient. The note is written again first, and both are saved in one step | The plan depends on who the doctor is, so the old note can't stay unnoticed; if the LLM is busy, nothing changes | Unapproved edits to the draft are lost (the page says so). An approved note is never rewritten |
+| Where it was said | A separate LLM call after the note, only when asked for. It returns line numbers and "said", "denied" or "missing"; the words shown always come from the stored conversation, and code checks that every number in the note line is in them | It can't change the note, and a made-up line stands out | One more LLM call; not in local mode, where the 3B model pointed to the wrong sentence for 12 of 20 lines |
 | Loading models | One registry (`app/api/models.py`) for the UI and the API; the UI loads them in a background thread | The page is usable while Whisper and pyannote load | First recording may still wait for them |
 | Patient instructions | Generated on request from the approved note's plan only, in Hinglish or English: the LLM rewords one line per item, and each line is checked for added numbers, times of day, conditions and urgency (a line that fails twice becomes the note's own words); every name found in the transcript is masked first; cleared if the note is edited later | Patients take home something they understand, never with a stale dose | One more LLM call |
 | Script | Devanagari converted to Roman Hinglish after Whisper (rules + schwa deletion, and a list of English medical words so "एलर्जी" becomes "allergy"), Devanagari name rules kept as a backup | Masking rules, note prompt and doctor all see one script | Spellings are approximate ("bukhaar") |

@@ -53,7 +53,7 @@ def client(tmp_path, monkeypatch):
 def test_consultation_flow(client):
     patient = client.post("/patients", json={"name": "Ramesh Sharma", "age": 45, "sex": "M"}).json()
 
-    r = client.post("/consultations", data={"patient_id": patient["id"], "language": "hi", "provider": "gemini"},
+    r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True, "language": "hi", "provider": "gemini"},
                     files={"audio": ("visit.wav", b"RIFF....", "audio/wav")})
     assert r.status_code == 202
     job = client.get(r.json()["status_url"]).json()
@@ -83,13 +83,41 @@ def test_validation_errors(client):
     assert client.get("/patients/999").status_code == 404
     assert client.post("/patients", json={"name": ""}).status_code == 422
     patient = client.post("/patients", json={"name": "A B"}).json()
-    bad_type = client.post("/consultations", data={"patient_id": patient["id"]},
+    bad_type = client.post("/consultations", data={"patient_id": patient["id"], "consent": True},
                            files={"audio": ("notes.txt", b"x", "text/plain")})
     assert bad_type.status_code == 415
-    bad_provider = client.post("/consultations", data={"patient_id": patient["id"], "provider": "openai"},
+    bad_provider = client.post("/consultations", data={"patient_id": patient["id"], "consent": True, "provider": "openai"},
                                files={"audio": ("a.wav", b"x", "audio/wav")})
     assert bad_provider.status_code == 422
     assert client.get("/jobs/nope").status_code == 404
+
+
+def test_consent_swap_sources_and_names(client, monkeypatch):
+    patient = client.post("/patients", json={"name": "Sunita Verma"}).json()
+    audio = {"audio": ("a.wav", b"x", "audio/wav")}
+    refused = client.post("/consultations", data={"patient_id": patient["id"]}, files=audio)
+    assert refused.status_code == 422 and "consent" in refused.json()["detail"]
+
+    r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True}, files=audio)
+    cid = client.get(r.json()["status_url"]).json()["consultation_id"]
+    c = client.get(f"/consultations/{cid}").json()
+    assert c["consent_at"] and c["other_name"] == "Ramesh"  # the record is Sunita Verma's
+
+    c = client.post(f"/consultations/{cid}/swap-speakers", json={}).json()
+    assert [u["speaker"] for u in c["transcript"]] == ["Patient", "Doctor"] and c["role_method"] == "doctor"
+    assert c["redacted_transcript"].startswith("Patient: ")
+
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: '{"items": [{"item": 1, "lines": [2]}]}')
+    assert client.post(f"/consultations/{cid}/sources").json()["sources"]["Fever"] == {"lines": [1], "denied": False}
+
+    assert client.post(f"/consultations/{cid}/sources?provider=ollama").status_code == 422  # too unreliable
+
+    def busy(*a, **k):
+        raise RuntimeError("busy")
+
+    monkeypatch.setattr(llm, "generate", busy)
+    assert client.post(f"/consultations/{cid}/swap-speakers", json={}).status_code == 503
+    assert client.get(f"/consultations/{cid}").json()["transcript"][0]["speaker"] == "Patient"  # unchanged
 
 
 def test_failed_job_is_reported(client, monkeypatch):
@@ -99,7 +127,7 @@ def test_failed_job_is_reported(client, monkeypatch):
         raise RuntimeError("corrupt audio")
     monkeypatch.setattr(transcription, "transcribe", boom)
     patient = client.post("/patients", json={"name": "X Y"}).json()
-    r = client.post("/consultations", data={"patient_id": patient["id"]}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True}, files={"audio": ("a.wav", b"x", "audio/wav")})
     job = client.get(r.json()["status_url"]).json()
     assert job["status"] == "failed" and "corrupt audio" in job["error"]
 
@@ -111,7 +139,7 @@ def test_health_and_metrics(client):
 
 def test_review_pdf_edit_and_delete(client):
     patient = client.post("/patients", json={"name": "Ramesh Sharma", "age": 45}).json()
-    r = client.post("/consultations", data={"patient_id": patient["id"]}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True}, files={"audio": ("a.wav", b"x", "audio/wav")})
     cid = client.get(r.json()["status_url"]).json()["consultation_id"]
     c = client.get(f"/consultations/{cid}").json()
     assert c["reviewed"] is False
@@ -138,7 +166,7 @@ def test_prescription_and_patient_summary(client, monkeypatch):
 
     patient = client.post("/patients", json={"name": "Ramesh Sharma", "allergies": "Sulfa drugs"}).json()
     assert patient["allergies"] == "Sulfa drugs"
-    r = client.post("/consultations", data={"patient_id": patient["id"]}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True}, files={"audio": ("a.wav", b"x", "audio/wav")})
     cid = client.get(r.json()["status_url"]).json()["consultation_id"]
     c = client.get(f"/consultations/{cid}").json()
     assert c["masked"] and c["note_seconds"] is not None
@@ -201,7 +229,7 @@ def main_models():
 
 def test_approving_through_the_api_checks_and_records_allergies(client):
     patient = client.post("/patients", json={"name": "Asha Verma", "allergies": "Penicillin"}).json()
-    r = client.post("/consultations", data={"patient_id": patient["id"]}, files={"audio": ("a.wav", b"x", "audio/wav")})
+    r = client.post("/consultations", data={"patient_id": patient["id"], "consent": True}, files={"audio": ("a.wav", b"x", "audio/wav")})
     cid = client.get(r.json()["status_url"]).json()["consultation_id"]
     note = client.get(f"/consultations/{cid}").json()["soap"]
     note["plan"]["medications"] = [{"name": "Augmentin 625"}]

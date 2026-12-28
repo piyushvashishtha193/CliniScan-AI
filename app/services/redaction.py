@@ -70,7 +70,7 @@ HINGLISH_WORDS = {
     # people and age
     "umar", "bachpan", "bachcha", "bachchi", "bachche", "mata", "pita", "maa", "didi", "bhaiya", "bhai", "behen", "bahen", "aunty",
     "uncle", "dada", "dadi", "nana", "nani", "baba", "beta", "beti", "bete", "bahu", "saas", "sasur", "husband", "wife", "pati",
-    "patni", "papa", "mummy", "father", "mother", "brother", "sister", "sistar", "nurse", "nars", "mariz", "mareez", "rogi", "padosi", "log", "logon", "saab", "saheb",
+    "patni", "papa", "mummy", "father", "mother", "brother", "sister", "sistar", "nurse", "nars", "mariz", "marij", "mareez", "rogi", "padosi", "log", "logon", "saab", "saheb",
     # places that aren't anyone's address
     "gaon", "shahar", "shehar", "wahan", "vahan", "yahan", "hospital", "aspataal", "aspatal", "clinic", "office", "daftar", "school",
     "college", "village", "city", "bus", "train", "gaadi", "gadi", "market", "bazaar", "bazar", "mandi", "dukaan", "dukan", "park",
@@ -177,7 +177,7 @@ INDIAN_PATTERNS = [
     # "Priya ji, dawai li aapne?" ("Theek ji", "Doctor ji" are filtered out below)
     ("PERSON_JI", re.compile(r"\b(?P<value>[A-Z][a-z]{2,})\s+[Jj]i\b")),
     # Reports in Hindi or Hinglish, any case: "rogi ka naam : sunita sharma"
-    ("PERSON", re.compile(r"\b(?:patient|rogi|mariz|mareez|mareej)\s+ka\s+naam\s*[:\-]\s*(?:(?:shri|shrimati|smt|kumari)\.?\s+)?"
+    ("PERSON", re.compile(r"\b(?:patient|rogi|mariz|marij|mareez|mareej)\s+ka\s+naam\s*[:\-]\s*(?:(?:shri|shrimati|smt|kumari)\.?\s+)?"
                           r"(?P<value>[a-z]{2,}(?: [a-z]{2,})?)", re.IGNORECASE)),
     # Devanagari: "मेरा नाम सुनीता शर्मा है", "मैं पूजा हूँ", "श्रीमती सुनीता"
     ("PERSON", re.compile(r"(?:मेरा|मेरी|मेरे)\s+नाम\s+(?P<value>" + HINDI_WORD + r"(?:\s+" + HINDI_WORD + r")?)\s+(?:है|हैं)")),

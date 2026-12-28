@@ -28,6 +28,11 @@ class UtteranceOut(BaseModel):
     text: str
 
 
+class NoteSource(BaseModel):
+    lines: list[int]      # indexes in transcript; empty if nobody said it
+    denied: bool = False  # these lines say the opposite
+
+
 class Consultation(BaseModel):
     id: int
     patient_id: int
@@ -45,6 +50,9 @@ class Consultation(BaseModel):
     note_seconds: float | None = None
     patient_summary: str | None = None
     allergy_warnings: list[str] = []
+    other_name: str | None = None    # the patient in the recording gives this name, which isn't the name in the record
+    consent_at: str | None = None    # when it was confirmed that the patient agreed to be recorded
+    sources: dict[str, NoteSource] | None = None  # for each line of the note, after POST .../sources
 
 
 class Job(BaseModel):
@@ -68,6 +76,7 @@ class ReportAdded(BaseModel):
     chunks: int
     scanned_pages: int = 0     # read by OCR: compare the values with the original
     check: list[str] = []      # rows OCR was unsure about
+    other_name: str | None = None  # name printed on the report, if it isn't the patient's
     not_english: bool = False  # a scan has a script OCR can't read (not English or Hindi): text is missing
 
 
@@ -89,4 +98,9 @@ class AnswerOut(BaseModel):
 
 class SummaryRequest(BaseModel):
     language: str = Field(default="hinglish", pattern="^(hinglish|english)$")
+    provider: str | None = None
+
+
+class SwapRequest(BaseModel):
+    write_note_again: bool = True  # the note depends on who the doctor is; an approved note is never written again
     provider: str | None = None

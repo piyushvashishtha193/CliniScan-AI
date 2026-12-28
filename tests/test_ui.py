@@ -34,6 +34,8 @@ def open_page(page=None, **state):
         app.session_state["go_to"] = page
     app.run()
     assert not app.exception, app.exception
+    if page:
+        app.switch_page(f"views/{page}.py")  # stay on this page after a click, like the browser does
     return app
 
 
@@ -101,3 +103,108 @@ def test_demo_visitors_do_not_share_data(visit, tmp_path, monkeypatch):
     assert "Asha Verma" not in page_text(first)  # the clinic's own database is not used
     assert "Sunita Verma" in page_text(first) and "Sunita Verma" in page_text(second)
     assert len(list((tmp_path / "demo").iterdir())) == 2
+
+
+def press(app, *labels):
+    """Press a button; for a button in a dialog also give the one that opens it, because AppTest reruns the whole page."""
+    for label in labels:
+        next(b for b in app.button if b.label == label).click()
+    app.run()
+    assert not app.exception, app.exception
+
+
+def test_nobody_is_recorded_without_consent(visit):
+    app = open_page("consultation", patient_id=visit[0])
+    recorder, upload = app.get("audio_input")[0], app.get("file_uploader")[0]
+    assert recorder.proto.disabled and upload.proto.disabled
+    assert "Kya hum yeh baatcheet record kar sakte hain?" in " ".join(c.value for c in app.caption)
+    app.checkbox[0].check().run()
+    assert not app.get("audio_input")[0].proto.disabled and not app.get("file_uploader")[0].proto.disabled
+    # Another patient has to be asked again
+    other = open_page("consultation", patient_id=repository.create_patient("Ravi Rao"), **{f"consent-{visit[0]}-0": True})
+    assert other.checkbox[0].value is False
+
+
+def test_consent_is_kept_with_the_visit(visit):
+    assert "agreed to be recorded" not in page_text(open_page("review", review_id=visit[1]))
+    agreed = repository.save_consultation(visit[0], make_result(), consent=True)
+    assert "agreed to be recorded" in page_text(open_page("review", review_id=agreed))
+
+
+def test_swap_writes_the_note_again(visit, monkeypatch):
+    from app.services import pipeline
+
+    seen = []
+
+    def write(utterances, *a, **k):
+        seen.append([u["speaker"] for u in utterances])
+        return SOAPNote.model_validate(VALID)
+
+    monkeypatch.setattr(pipeline, "note_from_saved", write)
+    app = open_page("review", review_id=visit[1])
+    press(app, "Swap Doctor and Patient")
+    press(app, "Swap Doctor and Patient", "Swap and write the note again")
+    c = repository.get_consultation(visit[1])
+    assert seen == [["Patient", "Doctor"]] and [u["speaker"] for u in c["transcript"]] == ["Patient", "Doctor"]
+    assert c["redacted_transcript"].startswith("Patient: <PERSON_1> ji") and c["role_method"] == "doctor"
+    assert c["soap"]["chief_complaint"] == VALID["chief_complaint"]
+
+
+def test_a_failed_swap_changes_nothing(visit, monkeypatch):
+    from app.services import pipeline
+
+    def busy(*a, **k):
+        raise RuntimeError("busy")
+
+    monkeypatch.setattr(pipeline, "note_from_saved", busy)
+    before = repository.get_consultation(visit[1])
+    app = open_page("review", review_id=visit[1])
+    press(app, "Swap Doctor and Patient")
+    press(app, "Swap Doctor and Patient", "Swap and write the note again")
+    assert "Nothing was changed" in " ".join(e.value for e in app.error)
+    assert repository.get_consultation(visit[1]) == before
+
+
+def test_an_approved_note_survives_a_swap(visit):
+    repository.approve_note(visit[1], SOAPNote.model_validate(VALID))
+    app = open_page("review", review_id=visit[1])
+    press(app, "Swap Doctor and Patient")
+    press(app, "Swap Doctor and Patient", "Swap the labels")
+    c = repository.get_consultation(visit[1])
+    assert c["reviewed"] and c["soap"]["chief_complaint"] == VALID["chief_complaint"] and c["transcript"][0]["speaker"] == "Patient"
+
+
+def test_warning_when_the_patient_gives_another_name(visit):
+    def warnings(said):
+        result = make_result()
+        result.utterances[1].text = said
+        cid = repository.save_consultation(visit[0], result)
+        return cid, " ".join(w.value for w in open_page("review", review_id=cid).warning)
+
+    cid, text = warnings("Mera naam Ramesh Sharma hai, fever hai.")
+    assert "Is this the right patient?" in text and "Ramesh Sharma" in text and "Asha Verma" in text
+    repository.approve_note(cid, SOAPNote.model_validate(VALID))
+    assert not open_page("review", review_id=cid).warning  # the doctor has decided
+    assert "right patient" not in warnings("Mera naam Aasha Varma hai, fever hai.")[1]
+
+
+def test_where_each_line_was_said(visit, monkeypatch):
+    from app.services import sources
+
+    local = open_page("review", review_id=visit[1], privacy_label="Local only")
+    assert "needs the cloud model" in " ".join(i.value for i in local.info) and "Find where each line was said" not in {b.label for b in local.button}
+
+    monkeypatch.setattr(sources, "find_sources", lambda *a, **k: {"Fever": {"lines": [1], "denied": False}})
+    app = open_page("review", review_id=visit[1])
+    press(app, "Find where each line was said")
+    text = page_text(app)
+    assert 'id="said-1"' in text and '<summary>Fever</summary><div class="quote"><a href="#said-1">Patient, 0:01</a>' in text
+    # A line the doctor adds later is shown as new, not as made up
+    note = repository.get_consultation(visit[1])["soap"]
+    note["plan"]["advice"] = ["Rest"]
+    repository.update_note(visit[1], SOAPNote.model_validate(note), reviewed=False)
+    app = open_page("review", review_id=visit[1])
+    assert "Rest<small>New or changed" in page_text(app) and "Search again for the changed lines" in {b.label for b in app.button}
+    repository.set_sources(visit[1], {"Fever": {"lines": [1], "denied": True}, "Rest": {"lines": [], "denied": False}})
+    text = page_text(open_page("review", review_id=visit[1]))
+    assert "Rest<small>Not found in the conversation. Check it." in text and "Fever<small>The conversation says the opposite." in text

@@ -11,9 +11,11 @@ Doctors in Indian OPDs see dozens of patients a day, and most consultations swit
 - a printable **prescription** in the usual Indian OPD format
 - simple **instructions for the patient** in Hinglish or English
 - answers to questions about the patient's **lab reports** (PDF, scan or phone photo), with the source page
+- for every line of the note, **where it was said**: who, when and the exact words
 
 Names, phone numbers, IDs and addresses are masked before any text reaches a cloud LLM. There is also a fully local mode: once the models are downloaded, the app contacts nothing but your own computer.
 Prescribed medicines are checked against the patient's known allergies (e.g. a penicillin allergy and Augmentin), and the doctor has to confirm before approving a note with a clash.
+Recording starts only after the patient's consent is ticked. If the patient in the recording, or the name on a lab report, isn't the patient whose record is open, the app warns. If the AI mixes up who is who, one button swaps Doctor and Patient and writes the note again.
 
 > Portfolio project, not a medical device. All output is a draft for clinician review. Only mock and public data is used.
 
@@ -68,6 +70,8 @@ Notes were written from the reference transcripts, so these scores don't include
 
 **30 questions on lab reports**: 25 of 25 answered correctly with the right source, 5 of 5 "not found" when the value wasn't there, and 26 of 26 rows read correctly from poor scans. These are made-up reports in one simple layout, so real ones will be harder.
 
+**Where it was said**, on the notes of those 10 consultations: all 228 lines got a place in the conversation, and 50 random ones were read and were right. Of 60 lines mixed in from other patients' notes, 46 came back as "not found" and 8 as "the conversation says the opposite". The other 6 got a source, most of them because they are true for this patient too.
+
 **Hinglish is not measured yet.** That needs recordings of real people, and the numbers above don't say how well it works.
 
 ## Run locally
@@ -107,10 +111,12 @@ Set `API_KEY` in `.env` before exposing the API: every request then needs an `X-
 | Method | Path | |
 |---|---|---|
 | `POST` / `PATCH` / `DELETE` | `/patients`, `/patients/{id}` | add, edit, delete a patient |
-| `POST` | `/consultations` | upload audio → returns a job id (processed in the background) |
+| `POST` | `/consultations` | upload audio (with `consent=true`) → returns a job id (processed in the background) |
 | `GET` | `/jobs/{id}` | job status and current stage |
 | `GET` | `/consultations/{id}` | transcript, redacted transcript, SOAP note |
 | `PUT` | `/consultations/{id}/note` | save the doctor's reviewed note |
+| `POST` | `/consultations/{id}/swap-speakers` | exchange Doctor and Patient, write the draft again |
+| `POST` | `/consultations/{id}/sources` | where each line of the note was said |
 | `GET` | `/consultations/{id}/pdf`, `/consultations/{id}/prescription` | printable note, prescription |
 | `POST` | `/consultations/{id}/patient-summary` | instructions for the patient (Hinglish/English) |
 | `POST` | `/patients/{id}/reports` | upload a lab report (PDF, JPG, PNG, WebP) |
@@ -122,7 +128,7 @@ Set `API_KEY` in `.env` before exposing the API: every request then needs an `X-
 ```
 app/
   core/        config, logging
-  services/    transcription, diarization, alignment, roles, redaction, llm, notes, rag, pipeline
+  services/    transcription, diarization, alignment, roles, redaction, identity, llm, notes, sources, rag, pipeline
   db/          SQLite schema and queries
   api/         FastAPI app and background jobs
   schemas/     Pydantic models (SOAP note, API)
@@ -141,6 +147,8 @@ The UI and the API both call `app/services/pipeline.py`, so they always run the 
 - Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
 - Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into). Of 90 unseen cities and addresses in Hindi, it hid 68 completely. Unusual names and places can slip through; the selected patient's own name is always hidden. Check it with `python -m eval.masking_eval`.
 - The local mode is private, but its 3B model is not good enough for real notes: about 1 in 4 facts was wrong (31 of 131, against 3 of 156 with Gemini), including doses nobody had said. In one test it prescribed penicillin to a patient who had just said she was allergic to it. The app marks these notes with a warning, and looks for drug allergies in the conversation by rules, without an LLM.
+- "Where it was said" needs the cloud model. The small local model pointed to the wrong sentence for 12 of 20 lines, so it is switched off in local mode.
+- The name check only works if the patient says their name. In 57 mock consultations it caught 41 names, all correctly; in some of the others the name was never said. Names that sound almost the same can slip through.
 - Background jobs run in a single worker thread inside the API process. In the Streamlit app, processing runs in the page, so leaving the page mid-way stops it.
 - The allergy check covers common drug groups and brands only; it is a safety net, not an interaction database.
 - No user accounts: one clinic, one doctor. In demo mode every visitor gets a separate copy with made-up patients, gone when they refresh.

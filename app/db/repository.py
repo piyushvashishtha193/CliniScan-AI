@@ -1,9 +1,11 @@
 """All SQL queries."""
 
 import json
+import re
 from datetime import date, datetime
 
 from app.db.database import connect, index_file
+from app.services import roles
 from app.services.safety import allergy_list
 
 
@@ -62,9 +64,9 @@ def list_patients(search="", db_path=None):
 
 # ---------- Consultations ----------
 def save_consultation(patient_id, result, language=None, llm_provider=None, note=None, reviewed=False,
-                      note_seconds=None, db_path=None):
+                      note_seconds=None, consent=False, db_path=None):
     """
-    Store a pipeline.ConsultationResult. `note` is the doctor's edited version,
+    Store a pipeline.ConsultationResult. `consent`: the patient agreed to be recorded. `note` is the doctor's edited version,
     if any; otherwise the AI draft is stored. Returns the new consultation id.
     """
     note = note or result.note
@@ -73,8 +75,8 @@ def save_consultation(patient_id, result, language=None, llm_provider=None, note
         cur = conn.execute(
             """INSERT INTO consultations (patient_id, language, audio_seconds, transcript_json,
                    redacted_transcript, soap_json, role_method, llm_provider, reviewed, reviewed_at,
-                   masked_json, note_seconds, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   masked_json, note_seconds, consent_at, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 patient_id,
                 language or result.transcription.language,
@@ -88,15 +90,16 @@ def save_consultation(patient_id, result, language=None, llm_provider=None, note
                 _now() if reviewed else None,
                 json.dumps(result.redaction.counts),
                 note_seconds,
+                _now() if consent else None,
                 _now(),
             ),
         )
         return cur.lastrowid
 
 
-def update_note(consultation_id, note, reviewed=True, db_path=None):
+def update_note(consultation_id, note, reviewed=True, llm_provider=None, db_path=None):
     """
-    Replace the note: the doctor's reviewed version, or a regenerated draft (reviewed=False).
+    Replace the note: the doctor's reviewed version, or a regenerated draft (reviewed=False, with the provider that wrote it).
     Patient instructions written from the old note are cleared if the note changed, so a
     stale dose can never be handed to the patient.
     """
@@ -106,8 +109,9 @@ def update_note(consultation_id, note, reviewed=True, db_path=None):
             """UPDATE consultations SET
                    patient_summary = CASE WHEN soap_json = ? THEN patient_summary END,
                    soap_json = ?, reviewed = ?,
+                   llm_provider = COALESCE(?, llm_provider),
                    reviewed_at = ? WHERE id = ?""",
-            (note_json, note_json, int(reviewed), _now() if reviewed else None, consultation_id),
+            (note_json, note_json, int(reviewed), llm_provider, _now() if reviewed else None, consultation_id),
         )
 
 
@@ -131,6 +135,26 @@ def add_allergies(patient_id, allergies, db_path=None):
         with connect(db_path) as conn:
             conn.execute("UPDATE patients SET allergies = ? WHERE id = ?", (", ".join(merged), patient_id))
     return added
+
+
+def swap_speakers(consultation_id, note=None, llm_provider=None, db_path=None):
+    """
+    Exchange Doctor and Patient in the stored conversation. `note` is the draft written again from the corrected labels; it is
+    saved in the same step, so a note from the old labels is never shown as if it came from the new ones.
+    """
+    c = get_consultation(consultation_id, db_path=db_path)
+    sent = re.sub(r"^(Doctor|Patient)(?=: )", lambda m: roles.SWAP[m.group()], c["redacted_transcript"] or "", flags=re.MULTILINE)
+    with connect(db_path) as conn:
+        conn.execute("UPDATE consultations SET transcript_json = ?, redacted_transcript = ?, role_method = 'doctor', sources_json = NULL WHERE id = ?",
+                     (json.dumps(roles.swap(c["transcript"]), ensure_ascii=False), sent, consultation_id))
+        if note:
+            conn.execute("UPDATE consultations SET soap_json = ?, llm_provider = ?, reviewed = 0, reviewed_at = NULL, patient_summary = NULL WHERE id = ?",
+                         (note.model_dump_json(), llm_provider, consultation_id))
+
+
+def set_sources(consultation_id, sources, db_path=None):
+    with connect(db_path) as conn:
+        conn.execute("UPDATE consultations SET sources_json = ? WHERE id = ?", (json.dumps(sources, ensure_ascii=False), consultation_id))
 
 
 def set_patient_summary(consultation_id, text, db_path=None):
@@ -210,6 +234,7 @@ def _consultation(row):
     d["transcript"] = json.loads(d.pop("transcript_json"))
     d["soap"] = json.loads(d.pop("soap_json")) if d["soap_json"] else None
     d["masked"] = json.loads(d.pop("masked_json") or "{}")
+    d["sources"] = json.loads(d.pop("sources_json") or "null")
     return d
 
 

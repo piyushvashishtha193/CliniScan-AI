@@ -25,9 +25,10 @@ from app.schemas.api import (
     ReportAdded,
     Source,
     SummaryRequest,
+    SwapRequest,
 )
 from app.schemas.soap import SOAPNote
-from app.services import export, llm, notes, pipeline, rag, safety
+from app.services import export, identity, llm, notes, pipeline, rag, roles, safety, sources
 
 AUDIO_TYPES = {".wav", ".mp3", ".m4a", ".ogg", ".webm"}
 
@@ -106,6 +107,7 @@ async def create_consultation(
     patient_id: int = Form(...),
     language: str = Form("hi", description='"hi", "en" or "auto"'),
     provider: str = Form(LLM_PROVIDER, description='"gemini" or "ollama"'),
+    consent: bool = Form(False, description="true once the patient has agreed to be recorded"),
 ):
     patient = _patient_or_404(patient_id)
     suffix = Path(audio.filename or "").suffix.lower() or ".wav"
@@ -115,12 +117,14 @@ async def create_consultation(
         raise HTTPException(422, 'language must be "hi", "en" or "auto"')
     if provider not in llm.PROVIDERS:
         raise HTTPException(422, f"provider must be one of {llm.PROVIDERS}")
+    if not consent:
+        raise HTTPException(422, "Ask the patient first, then send consent=true")
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
         f.write(await audio.read())
         path = f.name
 
-    job_id = jobs.submit(path, patient, None if language == "auto" else language, provider, models)
+    job_id = jobs.submit(path, patient, None if language == "auto" else language, provider, models, consent)
     return JobCreated(job_id=job_id, status_url=f"/jobs/{job_id}")
 
 
@@ -142,6 +146,36 @@ def review_note(consultation_id: int, note: SOAPNote):
     """Store the doctor's checked/edited note and mark it reviewed."""
     _consultation_or_404(consultation_id)
     repository.approve_note(consultation_id, note)
+    return _consultation_or_404(consultation_id)
+
+
+@app.post("/consultations/{consultation_id}/swap-speakers", response_model=Consultation, dependencies=secured)
+def swap_speakers(consultation_id: int, body: SwapRequest):
+    """Exchange Doctor and Patient when the AI mixed them up. A draft note is written again from the corrected labels."""
+    c = _consultation_or_404(consultation_id)
+    if body.provider and body.provider not in llm.PROVIDERS:
+        raise HTTPException(422, f"provider must be one of {llm.PROVIDERS}")
+    provider, note = body.provider or LLM_PROVIDER, None
+    if body.write_note_again and not c["reviewed"]:
+        name = repository.get_patient(c["patient_id"])["name"]
+        try:
+            note = pipeline.note_from_saved(roles.swap(c["transcript"]), name, models.analyzer, provider)
+        except Exception as e:  # nothing has been changed yet
+            raise HTTPException(503, f"Couldn't write the note again, so the labels weren't swapped: {e}") from e
+    repository.swap_speakers(consultation_id, note, provider)
+    return _consultation_or_404(consultation_id)
+
+
+@app.post("/consultations/{consultation_id}/sources", response_model=Consultation, dependencies=secured)
+def find_sources(consultation_id: int, provider: str = LLM_PROVIDER):
+    """For each line of the note, the lines of the conversation that say it. Cloud model only: the small local one is too unreliable."""
+    c = _consultation_or_404(consultation_id)
+    if not c["soap"]:
+        raise HTTPException(409, "This consultation has no note")
+    if provider not in sources.PROVIDERS:
+        raise HTTPException(422, f"provider must be one of {sources.PROVIDERS}")
+    name = repository.get_patient(c["patient_id"])["name"]
+    repository.set_sources(consultation_id, sources.find_sources(c["transcript"], c["soap"], name, models.analyzer, provider))
     return _consultation_or_404(consultation_id)
 
 
@@ -197,7 +231,7 @@ def delete_consultation(consultation_id: int):
 # ---------- Reports ----------
 @app.post("/patients/{patient_id}/reports", response_model=ReportAdded, status_code=201, dependencies=secured)
 async def add_report(patient_id: int, report: UploadFile = File(..., description="PDF, or a photo/scan (JPG, PNG, WebP)")):
-    _patient_or_404(patient_id)
+    patient = _patient_or_404(patient_id)
     suffix = os.path.splitext(report.filename or "")[1].lower()
     if suffix != ".pdf" and suffix not in rag.IMAGE_TYPES:
         raise HTTPException(415, "Only PDF, JPG, PNG and WebP reports are supported")
@@ -212,6 +246,7 @@ async def add_report(patient_id: int, report: UploadFile = File(..., description
     finally:
         os.remove(path)
     return ReportAdded(report_id=report_id, chunks=n, scanned_pages=sum(p.scanned for p in pages),
+                       other_name=identity.report_of_someone_else("\n".join(p.text for p in pages), patient["name"]),
                        check=[row for p in pages for row in p.check], not_english=any(p.not_english for p in pages))
 
 
@@ -271,4 +306,6 @@ def _consultation_or_404(consultation_id):
 def _with_warnings(consultation):
     patient = repository.get_patient(consultation["patient_id"])
     consultation["allergy_warnings"] = safety.note_conflicts(consultation["soap"], patient) if consultation["soap"] else []
+    said = identity.said_by_someone_else(consultation["transcript"], patient["name"])
+    consultation["other_name"] = said[0] if said else None
     return consultation

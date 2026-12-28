@@ -6,7 +6,7 @@ import shared
 from app.api.models import models
 from app.db import repository
 from app.schemas.soap import SOAPNote
-from app.services import notes, pipeline, safety
+from app.services import identity, notes, pipeline, roles, safety, sources
 
 settings = shared.settings()
 visit_id = st.session_state.get("review_id")
@@ -38,6 +38,36 @@ def delete_visit():
         st.rerun()
     if col2.button("Keep", width="stretch"):
         st.rerun()
+
+
+@st.dialog("Swap Doctor and Patient")
+def swap_speakers():
+    swapped = roles.swap(c["transcript"])
+    st.write("After the swap the conversation starts like this:")
+    with st.container(border=True):
+        shared.transcript(swapped[:2], links=False)
+    note, rewrite = None, False
+    if c["soap"] and not c["reviewed"]:
+        st.write("The note was written with the old labels, so it should be written again. Changes that you haven't approved are lost.")
+        rewrite = st.button("Swap and write the note again", type="primary", width="stretch")
+        only = st.button("Swap the labels, keep this note", width="stretch")
+    else:
+        if c["soap"]:
+            st.write("The approved note stays as it is.")
+        only = st.button("Swap the labels", type="primary", width="stretch")
+    if not (rewrite or only):
+        return
+    if rewrite:
+        with st.spinner("Writing the note again"):
+            try:
+                note = pipeline.note_from_saved(swapped, patient["name"], models.analyzer, settings["provider"])
+            except Exception as e:
+                st.error(f"Nothing was changed, because the note couldn't be written again: {e}")
+                return
+        st.session_state.pop(f"check-{c['id']}", None)
+        st.session_state[f"version-{c['id']}"] = st.session_state.get(f"version-{c['id']}", 0) + 1
+    repository.swap_speakers(c["id"], note, settings["provider"])
+    st.rerun()
 
 
 def approve(note):
@@ -85,6 +115,29 @@ def note_tab():
             st.session_state[f"check-{c['id']}"] = data
             st.rerun()
         approve(edited)
+
+
+def sources_tab():
+    found = c["sources"]
+    new = [text for _, text in sources.note_lines(c["soap"]) if found is not None and text not in found]
+    st.caption("Open a line of the note to see the words it comes from. The time takes you to that place in the conversation." if found is not None else
+               "Check the note against the conversation: for each line, see who said it and when.")
+    if settings["provider"] not in sources.PROVIDERS:
+        if found is None or new:
+            st.info("This check needs the cloud model. In tests the small local model often pointed to the wrong sentence, so it is "
+                    "switched off in local mode.", icon=":material/info:")
+    elif found is None or new:
+        label = "Find where each line was said" if found is None else "Search again for the changed lines"
+        if st.button(label, type="primary" if found is None else "secondary", icon=":material/search:"):
+            with st.spinner("Looking through the conversation"):
+                try:
+                    result = sources.find_sources(c["transcript"], c["soap"], patient["name"], models.analyzer, settings["provider"])
+                    repository.set_sources(c["id"], result)
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Couldn't search the conversation: {e}")
+    if found is not None:
+        shared.sources_view(c["transcript"], c["soap"], found)
 
 
 def patient_tab():
@@ -135,15 +188,25 @@ if c["soap"] and c["llm_provider"] == "ollama" and not c["reviewed"]:
                "diagnoses and medicines that nobody mentioned. Compare every line with the conversation before you approve.",
                icon=":material/warning:")
 
+said = identity.said_by_someone_else(c["transcript"], patient["name"]) if not c["reviewed"] else None
+if said:
+    st.warning(f"**Is this the right patient?** In this recording the patient gives the name **{shared.md(said[0])}** (at {shared.clock(said[1])}), "
+               f"but the visit is in the record of **{shared.md(patient['name'])}**.", icon=":material/person_alert:")
+
 # ---------- Conversation next to the note ----------
 left, right = st.columns([5, 7], gap="medium")
 with left, shared.card("transcript"):
     language = {"hi": "Hindi or Hinglish", "en": "English"}.get(c["language"], "Language detected automatically")
-    roles = {"llm": "Speakers labelled by AI.", "heuristic": "Speakers guessed from who asks questions.",
-             "single": "Only one voice was found.", "none": "Speakers not labelled."}.get(c["role_method"], "")
-    shared.sheet_title("Conversation", f"{language}. {roles}")
+    labelled = {"llm": "Speakers labelled by AI.", "heuristic": "Speakers guessed from who asks questions.",
+             "single": "Only one voice was found.", "none": "Speakers not labelled.",
+             "doctor": "Speakers corrected by you."}.get(c["role_method"], "")
+    agreed = " The patient agreed to be recorded." if c["consent_at"] else ""
+    shared.sheet_title("Conversation", f"{language}. {labelled}{agreed}")
+    if any(u["speaker"] in roles.SWAP for u in c["transcript"]):
+        if st.button("Swap Doctor and Patient", icon=":material/swap_horiz:", type="tertiary"):
+            swap_speakers()
     # Long consultations scroll inside the sheet, so the note stays next to what is being read.
-    with st.container(height=600 if len(c["transcript"]) > 9 else "content", border=False):
+    with st.container(height=600 if len(c["transcript"]) > 9 else "content", border=False, key=f"talk-{c['id']}"):
         shared.transcript(c["transcript"])
     masked = shared.masked_summary(c["masked"])
     local = c["llm_provider"] == "ollama"
@@ -160,14 +223,16 @@ with right, shared.card("note"):
             with st.spinner("Writing the note"):
                 try:
                     note = pipeline.note_from_saved(c["transcript"], patient["name"], models.analyzer, settings["provider"])
-                    repository.update_note(c["id"], note, reviewed=False)
+                    repository.update_note(c["id"], note, reviewed=False, llm_provider=settings["provider"])
                     st.rerun()
                 except Exception as e:
                     st.error(f"Couldn't write the note: {e}")
     else:
-        tab_note, tab_rx, tab_patient = st.tabs(["Note", "Prescription", "For the patient"])
+        tab_note, tab_sources, tab_rx, tab_patient = st.tabs(["Note", "Where it was said", "Prescription", "For the patient"])
         with tab_note:
             note_tab()
+        with tab_sources:
+            sources_tab()
         with tab_rx:
             if not c["reviewed"]:
                 st.caption("Prints with a DRAFT mark until you approve the note.")
