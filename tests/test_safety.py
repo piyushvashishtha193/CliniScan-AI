@@ -1,3 +1,7 @@
+import time
+
+import pytest
+
 from app.schemas.soap import SOAPNote
 from app.services.safety import add_heard_allergies, allergy_list, conflicts, heard_allergies, note_conflicts
 
@@ -88,3 +92,80 @@ def test_an_allergy_the_llm_left_out_still_warns():
     assert note.subjective.allergies == ["Penicillin"]
     assert note_conflicts(note.model_dump(), {}) == ["Penicillin: patient is allergic to Penicillin"]
     assert add_heard_allergies(note, lines).subjective.allergies == ["Penicillin"]  # not twice
+
+
+TAKES_IT = [
+    "Do not take Augmentin on an empty stomach", "Don't take Augmentin with milk", "Augmentin khaali pet mat lijiye", "Do not stop Augmentin early",
+    "Don't stop Augmentin before 5 days", "Augmentin beech mein band mat kijiye", "Augmentin 625 subah shaam, thanda mat khaiye",
+    "Take Augmentin without food", "Continue Augmentin, no need for a repeat test", "Mox 500 three times a day", "Take Co-amoxiclav for 5 days",
+    "Augmentin lijiye, thanda mat khaiye", "If no improvement in 2 days start Augmentin", "If fever does not settle, add Augmentin 625",
+    "If not better, Augmentin 625 for 5 days", "Avoid alcohol, Augmentin 625 for 5 days", "Do not take more than 2 Augmentin a day",
+    "Never miss a dose of Augmentin", "Augmentin lena mat bhooliye", "Augmentin should not be taken with antacids", "Do not suddenly stop Augmentin",
+    "Stop Dolo and take Amoxicillin", "Allergy test ke baad Augmentin lijiye", "Do not chew Augmentin, swallow it whole",
+    "Don't take Amoxicillin and antacid together", "Amoxiclav doodh ke saath na lein", "Complete the course of Augmentin, do not leave it midway",
+    "Augmentin ka course adhura mat chhodiye", "Mox 500 din mein teen baar, khaana chhodna nahi hai", "If there is no relief, start Augmentin after 2 days",
+    "No spicy food. Augmentin twice daily", "Augmentin 625 1-0-1 x 5 days, avoid driving", "Do not double the dose of Augmentin if you miss one",
+    "Agar bukhar na utre to Augmentin shuru karein", "Agar aaram nahi mile toh Moxikind 625 le lena", "Do not take Augmentin later than 9 pm",
+    "Take plenty of water and don't lie down after Amoxicillin", "Ampicillin injection today, no milk products", "Augmentin raat ko mat lijiye, subah lijiye",
+    "Not only Dolo but also Augmentin", "Do not share your Augmentin with anyone", "Augmentin se pet kharab ho to dahi khaiye, band na karein",
+    "Paani zyada piyein aur Clavam 625 paanch din", "Without fail take Augmentin at 8 am and 8 pm", "Do not drink alcohol while on Augmentin",
+]
+DOES_NOT_TAKE_IT = [
+    "Augmentin band kar dijiye", "Stop Augmentin if you get a rash", "Penicillin allergy, so azithromycin was given",
+    "Avoid amoxicillin, ampicillin and Augmentin", "Do not take any penicillin", "Augmentin ki jagah Azithral lijiye",
+    "Tell the chemist about your penicillin allergy", "Penicillin se allergy hai, yaad rakhein", "Communicate the penicillin allergy detail to the hospital",
+    "Avoid penicillin", "Do not take Augmentin or amoxicillin", "Augmentin mat lijiye", "Never take penicillin again",
+    "You are allergic to penicillin, tell every doctor", "Penicillin nahi leni hai", "Augmentin lena band kar dijiye", "Augmentin should be avoided",
+    "Avoid alcohol and penicillin", "Take Azithral instead of Augmentin", "Use azithromycin, not Augmentin", "Please avoid Augmentin",
+    "Aapko penicillin nahi leni chahiye", "Penicillin group ki dawai kabhi mat lena", "Inform dentist of penicillin allergy",
+    "Do not use amoxicillin syrup at home", "Moxikind bandh kar dein", "Stop taking Augmentin from today", "Penicillin and Augmentin are not to be taken",
+    "No penicillin, ampicillin or amoxicillin in future", "Augmentin ke badle Azee 500 lijiye", "Switch from Augmentin to Azithral",
+    "Carry a card saying you are allergic to penicillin", "Penicillin wali koi dawa na lein", "Discontinue Amoxicillin",
+    "Amoxicillin was stopped because of the rash", "Rather than Augmentin use Azithral 500", "Wear a penicillin allergy bracelet",
+    "Kisi bhi doctor ko batayein ki penicillin se allergy hai", "Penicillin and Augmentin to be avoided",
+]
+
+
+@pytest.mark.parametrize("advice", TAKES_IT)
+def test_how_to_take_a_medicine_is_not_a_no(advice):
+    """Regression: "Do not take Augmentin on an empty stomach" was read as "don't take it", so an allergic patient got no warning."""
+    assert len(_warned(advice=[advice])) == 1
+
+
+@pytest.mark.parametrize("advice", DOES_NOT_TAKE_IT)
+def test_a_clear_no_gives_no_warning(advice):
+    assert _warned(advice=[advice]) == []
+
+
+def test_a_long_list_of_medicines_does_not_stop_the_page():
+    """Regression: 18 names after "avoid" took 10 seconds, and each further one twice as long."""
+    start = time.perf_counter()
+    _warned(advice=["avoid " + "moxikind mg or " * 60 + "hello", "avoid " + "sulfasalazine, " * 60 + "hello"])
+    assert time.perf_counter() - start < 2
+
+
+def _warned(allergies="Penicillin", **plan):
+    note = {"subjective": {"allergies": []}, "plan": {"medications": [], "investigations": [], "advice": [], "follow_up": None, **plan}}
+    return note_conflicts(note, {"allergies": allergies})
+
+
+def test_a_medicine_written_under_advice_is_checked_too():
+    """Regression: the backup model wrote the prescription under "Advice", and the allergy check read only the medicines."""
+    assert _warned(advice=["Take Augmentin 625 twice a day for 5 days"]) == ['Augmentin, under "Advice": patient is allergic to Penicillin']
+    assert _warned("Penicillin (causes rash)", advice=["Augmentin din mein do baar lijiye"]) == \
+        ['Augmentin, under "Advice": patient is allergic to Penicillin (causes rash)']
+    for advice in ("Take Augmentin 625, do not skip doses", "Don't skip Augmentin", "Avoid cold water. Augmentin 625 for 5 days",
+                   "Stop Dolo and take Amoxicillin", "Amoxicillin 500 mg thrice daily"):
+        assert len(_warned(advice=[advice])) == 1, advice
+    assert _warned(follow_up="Start Augmentin if the fever is still there after 2 days")
+    assert _warned(medications=[{"name": "Dolo 650", "instructions": "with Augmentin"}])
+    # the same medicine is not reported twice
+    assert len(_warned(medications=[{"name": "Augmentin 625"}], advice=["Take Augmentin after food"])) == 1
+
+
+def test_a_medicine_to_avoid_is_not_a_conflict():
+    for advice in ("Avoid penicillin", "Do not take Augmentin or amoxicillin", "Augmentin mat lijiye", "Never take penicillin again",
+                   "You are allergic to penicillin, tell every doctor", "Penicillin nahi leni hai", "Drink more water", "Reduce salt"):
+        assert _warned(advice=[advice]) == [], advice
+    assert _warned("Sulfa drugs (skin rash)", advice=["Keep the skin clean and dry", "Take the medicine after food"]) == []
+    assert _warned("Aspirin", advice=["Stop Combiflam and take Dolo 650"]) == []

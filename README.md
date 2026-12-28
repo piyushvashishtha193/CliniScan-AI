@@ -46,7 +46,7 @@ Built with Streamlit, FastAPI, SQLite and FAISS. Decisions and trade-offs: [docs
 - **Hinglish:** the speech model makes mistakes when people talk fast, and can change the meaning of a short reply.
 - **Masking is not perfect.** It hid 84 of 85 names in normal text, 78 of 85 in lower case, and 68 of 90 Hindi places completely.
 - **The local model is private but weak.** About 1 in 4 facts was wrong, including doses nobody had said.
-- **The allergy check** knows common drug groups and brands only, and reads only the prescription list.
+- **The allergy check** reads the whole plan, but knows common drug groups and brands only, and can't see a medicine that the note left out.
 - **The wrong-patient warning** works only if the patient says their name.
 - **Scans:** printed English and Hindi, no handwriting. Tested on made-up reports only.
 - **The live demo can't record.** Its server is too small, so its visits were turned into text earlier. The Hinglish ones have computer voices. When the AI is busy, it shows results saved earlier, and says so.

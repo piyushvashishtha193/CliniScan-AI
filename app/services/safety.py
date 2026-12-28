@@ -187,7 +187,74 @@ def add_heard_allergies(note, turns):
     return note
 
 
+# ---------- Medicines in the advice ----------
+# The patient takes a medicine that is named there, unless the words right around it clearly say otherwise. In doubt the doctor gets a
+# warning: one click too many is better than a missed allergy.
+
+# One instruction at a time: "Stop Combiflam and take Dolo" is two.
+ORDER = re.compile(r"[.;!?\n]|\b(?:but|lekin|then|so|isliye|therefore)\b|(?:,|\band\b|\baur\b)\s*(?=(?:take|start|use|continue|give|apply|add)\b)", re.IGNORECASE)
+# "Don't skip Augmentin", "Augmentin band mat kijiye": two times no, so the patient takes it.
+_ENDING = r"(?:skip|miss|stop|forget|discontinu|leav|interrupt)\w*"
+_CHHODNA = r"(?:band|bandh|chh?od\w*|bh[ou]+l\w*|miss|skip)"
+KEEP_ON = re.compile(rf"\b(?:not|never|don't|without)\s+(?:\w+\s+)?{_ENDING}(?:\s+(?:to\s+)?(?:tak|us)(?:e|ing))?|\b{_CHHODNA}\s+(?:mat|na|nahin?)\b|\b(?:mat|na|nahin?)\s+{_CHHODNA}\b",
+                     re.IGNORECASE)
+_DRUG = "|".join(sorted({*(name for names in GROUPS.values() for name in names), *GROUPS}, key=len, reverse=True))
+# What may stand between "don't" and the medicine: "do not take any more tablets like ..."
+_FILL = (r"(?:to|be|ever|again|tak(?:e|ing)|us(?:e|ing)|giv(?:e|ing)|start(?:ing)?|any|all|the|your|her|his|more|other|further|medicines?|tablets?|drugs?|painkillers?|antibiotics?|"
+         r"like|such|as|containing|from|of|group|\d+|mg)")
+_ITEM = rf"(?>{_DRUG})\w*+(?:\W+{_FILL})*+"  # ?> and + keep a long list from being tried in millions of ways
+_SEPARATOR = r"\s*(?:,|/|&|\bor\b|\band\b|\baur\b|\bya\b)+\s*"
+NOT_THIS = re.compile(rf"\b(?:avoid\w*|stop\w*|discontinu\w*|never|no|not|don't|cannot|can't|without|instead\s+of|rather\s+than)\s+(?:{_FILL}\s+)*(?:{_ITEM}{_SEPARATOR}(?:{_FILL}\s+)*)*$|"
+                      r"\b(?:switch|chang)\w*\s+from\s+$", re.IGNORECASE)
+NOT_THIS_EITHER = re.compile(rf"\bavoid\w*\s+(?:[\w-]+\s+){{0,2}}[\w-]+{_SEPARATOR}$", re.IGNORECASE)  # "avoid alcohol and aspirin"
+WHEN_AND_HOW_MUCH = re.compile(r"^\W*(?:\d|once|twice|thrice|daily|every|for\b|bd\b|od\b|tds\b|tid\b|din\b|roj|subah|raat|after|before)", re.IGNORECASE)
+# "aspirin bilkul mat lijiye", "Augmentin ki jagah ...", "Augmentin should be avoided"
+_HINGLISH_FILL = (r"(?:bilkul|kabhi|bhi|ab|phir|dobara|tablets?|goli|dawai|dawa|wali|koi|group|ki|ka|ko|jaisi|len[aie]|khaan[aie]|hi|to|\d+|mg|"
+                  rf"aur|ya|(?>{_DRUG}))")
+THIS_NOT = re.compile(rf"^\W*(?:{_HINGLISH_FILL}\s+)*(?:mat|nahin?|na|band|bandh|chh?od\w*)\b|^\s*(?:\d+\s*(?:mg)?\s+)?k[ie]\s+(?:jagah|jagha|badle|bajaa?y)|"
+                      rf"^\W*(?:(?:and|or|(?>{_DRUG})\w*+)\W+)*(?:(?:should|must|is|was|are|were|has|have|been|to|be)\s+)+(?:avoid|stop|discontinu|not\b)", re.IGNORECASE)
+# "Not on an empty stomach", "doodh ke saath mat lijiye": how to take it, so the patient takes it.
+HOW = re.compile(r"\b(?:empty\s+stomach|khaa?li\s+pet|with|without|together|before|after|until|later|(?:more|longer)\s+than|at\s+(?:night|bedtime)|in\s+the\s+morning|midway|early|"
+                 r"k[ei]\s+saa?th|se\s+pehle|ke\s+baad|se\s+(?:zyada|jyada)|raat|subah|bina)\b", re.IGNORECASE)
+# The allergy itself: "allergic to penicillin", "penicillin allergy"
+ITS_ALLERGY = (re.compile(rf"\ballerg\w*\s*(?:to|:|-)\s*(?:{_FILL}\s+)*(?:[\w-]+{_SEPARATOR})*$", re.IGNORECASE),
+               re.compile(r"^\s+(?:se\s+|ki\s+|related\s+|drug\s+)?allerg(?!\w*\s+test)", re.IGNORECASE))
+
+
+def _told_to_take(text):
+    """The words of the instructions in a text, without the medicines that the patient should not take."""
+    words = []
+    for order in ORDER.split(text.replace("’", "'")):
+        order = KEEP_ON.sub(" ", order)
+        for m in re.finditer(r"[A-Za-z]+(?:-[A-Za-z]+)*", order):
+            before, after = order[:m.start()], order[m.end():]
+            if ITS_ALLERGY[0].search(before) or ITS_ALLERGY[1].match(after):
+                continue
+            not_this = NOT_THIS.search(before) or THIS_NOT.match(after) or \
+                (NOT_THIS_EITHER.search(before) and not WHEN_AND_HOW_MUCH.match(after))
+            if not not_this or HOW.search(after):
+                words.append(m.group())
+    return words
+
+
 def note_conflicts(note, patient):
-    """Conflicts between a note's prescribed medicines and every allergy known (record + this visit)."""
+    """
+    Conflicts between a note's medicines and every allergy known (record + this visit).
+    The rest of the plan is checked too: a weaker model often writes the prescription under "Advice".
+    """
     allergies = allergy_list(patient.get("allergies") or "", note["subjective"]["allergies"])
-    return conflicts(allergies, note["plan"]["medications"])
+    plan = note["plan"]
+    warnings = conflicts(allergies, plan["medications"])
+    elsewhere = [("Advice", x) for x in plan.get("advice") or []] + [("Tests", x) for x in plan.get("investigations") or []] + \
+        [("Follow-up", plan.get("follow_up") or "")] + [("Medicines", m.get("instructions") or "") for m in plan["medications"] if isinstance(m, dict)]
+    names = [_allergy_name(a) for a in allergies]
+    seen = {w.split(":")[0].split()[0].lower() for w in warnings}
+    for place, text in elsewhere:
+        for word in _told_to_take(text):
+            if word.lower() in seen or len(word) < 3:
+                continue
+            for warning in conflicts(names, [word]):
+                seen.add(word.lower())
+                allergy = allergies[next(i for i, n in enumerate(names) if f"allergic to {n}" in warning)]
+                warnings.append(f'{word}, under "{place}": patient is allergic to {allergy}')
+    return warnings

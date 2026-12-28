@@ -38,7 +38,9 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 
 ## Safety checks
 
-- The allergy check covers common drug groups and brands only, and reads only the prescription list, not the advice. It is a safety net, not an interaction database.
+- The allergy check covers common drug groups and brands only. It reads the whole plan, also a medicine written under "Advice", but not a medicine the note left out. It is a safety net, not an interaction database.
+- In the advice it has to tell "take it" from "don't take it". It was right on 40 made-up sentences in English and Hinglish written before the rules, but other wordings can
+  still fool it. In doubt it warns: "Do not take Augmentin on an empty stomach" counts as taking it.
 - Allergies said in the visit are also found by rules. On 20 new conversations they found 9 of 10 ("Disprin suit nahi karti" is missed), and
   took a medicine for an allergy once in the 10 without one.
 - The name check only works if the patient says their name. In 57 mock consultations it caught 41 names, all correctly; in some of the others the name was never said.

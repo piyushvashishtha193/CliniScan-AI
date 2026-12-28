@@ -175,3 +175,10 @@ def test_no_plan_means_no_instructions(monkeypatch):
     monkeypatch.setattr(llm, "generate", lambda *a, **k: pytest.fail("nothing to reword, so no LLM call"))
     with pytest.raises(notes.NothingToTell, match="nothing to tell"):
         summary(plan={})
+
+
+def test_a_dose_is_not_said_twice_in_the_instructions():
+    note = json.loads(json.dumps(VALID)) if isinstance(VALID, dict) else json.loads(VALID)
+    note["plan"]["medications"] = [{"name": "metformin 500", "dose": "500", "frequency": "twice a day"}, {"name": "Telmisartan", "dose": "40 mg"}]
+    medicines = [text for kind, text in notes.plan_items(SOAPNote.model_validate(note)) if kind == "Medicine"]
+    assert medicines == ["metformin 500, twice a day", "Telmisartan, 40 mg"]

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, ValidationError, create_model
 from app.core import config
 from app.schemas.soap import SOAPNote
 from app.services import llm, redaction
+from app.services.export import med_title
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +175,9 @@ def plan_items(note):
     """The parts of the note the patient needs, as (kind, text)."""
     n = note if isinstance(note, dict) else note.model_dump()
     plan = n["plan"]
-    items = [("Medicine", ", ".join(m[k] for k in ("name", "dose", "frequency", "duration", "instructions") if m.get(k)))
+    # med_title leaves out a dose the name already has: "Metformin 500, 500" would read like two doses
+    items = [("Medicine", ", ".join(m[k] for k in ("name", "dose", "frequency", "duration", "instructions")
+                                    if m.get(k) and not (k == "dose" and med_title(m) == m["name"])))
              for m in plan.get("medications") or []]
     if plan.get("investigations"):
         items.append(("Tests", "; ".join(plan["investigations"])))
