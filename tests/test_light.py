@@ -13,6 +13,7 @@ from app.services import llm, pipeline, rag
 ROOT = Path(__file__).resolve().parent.parent
 TRANSCRIPT = ROOT / "samples" / "demo_transcript.json"
 HINGLISH = ROOT / "samples" / "demo_hinglish.json"
+RAMESH = ROOT / "samples" / "demo_ramesh.json"
 
 
 @pytest.fixture
@@ -58,9 +59,19 @@ def test_hinglish_visit_hides_the_name_and_the_phone_number(fake_llm):
     assert "130 by 80" in fake_llm[-1] and "etformin 500" in fake_llm[-1]  # medical numbers stay
 
 
-@pytest.mark.parametrize("sex, about, language", [
-    ("F", "in Hinglish", "hi"), ("M", "in English", "en"), ("Other", "in Hinglish", "hi"), (None, "in Hinglish", "hi")])
-def test_page_offers_only_the_demo_visit(fake_llm, monkeypatch, tmp_path, sex, about, language):
+def test_ramesh_has_no_allergy_and_his_name_is_hidden(fake_llm):
+    result = pipeline.run_transcript(RAMESH, patient_name="Ramesh Gupta")
+    assert result.note.subjective.allergies == []  # "koi allergy nahi hai", and then the prescription
+    assert result.redaction.counts == {"PERSON": 1} and "amesh" not in " ".join(fake_llm)
+    assert all(said in fake_llm[-1] for said in ("156 bata 94", "amlodipine", "telmisartan 40 mg", "creatinine aur potassium"))
+
+
+@pytest.mark.parametrize("name, sex, about, language", [
+    ("Sunita Verma", "F", "visit of Sunita Verma in Hinglish", "hi"), ("Ramesh Gupta", "M", "visit of Ramesh Gupta in Hinglish", "hi"),
+    ("Aarav Mehta", "M", "in English", "en"),
+    ("Asha Rao", "F", "visit of Sunita Verma", "hi"), ("Ravi Rao", "M", "in English", "en"),  # new patients: chosen by sex
+    ("Asha Rao", "Other", "in Hinglish", "hi"), ("Asha Rao", None, "in Hinglish", "hi")])
+def test_page_offers_only_the_demo_visit(fake_llm, monkeypatch, tmp_path, name, sex, about, language):
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
@@ -77,7 +88,7 @@ def test_page_offers_only_the_demo_visit(fake_llm, monkeypatch, tmp_path, sex, a
     monkeypatch.setattr(llm, "problem", lambda provider: None)
     monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "ui.db"))
     database.init_db()
-    patient = repository.create_patient("Asha Verma", 40, sex)
+    patient = repository.create_patient(name, 40, sex)
 
     app = AppTest.from_file(str(ROOT / "ui" / "streamlit_app.py"), default_timeout=20)
     app.session_state["patient_id"] = patient

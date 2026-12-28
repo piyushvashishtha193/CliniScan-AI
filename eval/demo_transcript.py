@@ -23,6 +23,7 @@ RECORDINGS = {
     "demo_consultation.wav": ("demo_transcript.json", "small", "en",
                               "PriMock57 by Babylon Health, CC BY 4.0, https://github.com/babylonhealth/primock57"),
     "demo_hinglish.wav": ("demo_hinglish.json", "medium", "hi", "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)"),
+    "demo_ramesh.wav": ("demo_ramesh.json", "medium", "hi", "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)"),
 }
 
 

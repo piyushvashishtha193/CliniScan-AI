@@ -1,0 +1,242 @@
+{
+ "audio": "samples/demo_ramesh.wav",
+ "source": "Made-up conversation with computer voices (eval/demo_hinglish_clip.py)",
+ "made_on": "2026-12-28",
+ "models": [
+  "faster-whisper medium",
+  "pyannote/speaker-diarization-community-1"
+ ],
+ "language": "hi",
+ "language_probability": 1,
+ "duration": 72.24,
+ "utterances": [
+  {
+   "speaker": "SPEAKER_01",
+   "start": 0.0,
+   "end": 4.8,
+   "text": "namaste ramesh ji, baithiye, ab ghutne ka dard kaisa hai?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 5.02,
+   "end": 11.84,
+   "text": "namaste doctor saab, ghutna ab kaaphi theek hai, sidi charhne mein bhi dard kam ho gaya hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 12.24,
+   "end": 15.9,
+   "text": "bahut achchha, aur BP ki dvaai roj le rahe hain?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 15.9,
+   "end": 24.22,
+   "text": "amlodipine paach le raha tha, lekin usse mere takno mein sujan aa jaati thi, islie mainne ek hafte pahle band kar di."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 24.64,
+   "end": 27.36,
+   "text": "dawai band karne ke baad sujan kam hui?"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 27.54,
+   "end": 30.7,
+   "text": "haan doctor saab, ab sujan kaaphi kam hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 30.7,
+   "end": 41.0,
+   "text": "achchha, sine mein dard, saans pulna ya chakkar? nahi doctor saab, aisa kuchh nahi hai. kisi dawai se allergy hai? nahi, mujhe"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 41.0,
+   "end": 42.14,
+   "text": "koi allergy nahi hai."
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 42.68,
+   "end": 54.26,
+   "text": "aaj aapka BP 156 bata 94 hai, ye jyaada hai. amlodipine ab mat liji. uski jagah main telmisartan 40 mg likh raha hun. roj ek baar liji. theek hai,"
+  },
+  {
+   "speaker": "SPEAKER_00",
+   "start": 54.56,
+   "end": 55.92,
+   "text": "koi test bhi kar vaana hai?"
+  },
+  {
+   "speaker": "SPEAKER_01",
+   "start": 56.84,
+   "end": 72.06,
+   "text": "haan, creatinine aur potassium ka blood test kar va liji. aur khaane mein namak kam kiji. theek hai, doctor sahab. namak kam kar dunga. dobaara kab aana hai? do haphti baad aaye, report saath lekar. theek hai, dhanyavaad, doctor sahab."
+  }
+ ],
+ "turns": [
+  [
+   0.26721875,
+   2.03909375,
+   "SPEAKER_01"
+  ],
+  [
+   2.03909375,
+   2.14034375,
+   "SPEAKER_00"
+  ],
+  [
+   2.14034375,
+   2.29221875,
+   "SPEAKER_01"
+  ],
+  [
+   2.84909375,
+   4.03034375,
+   "SPEAKER_01"
+  ],
+  [
+   4.03034375,
+   4.232843750000001,
+   "SPEAKER_00"
+  ],
+  [
+   4.232843750000001,
+   4.283468750000001,
+   "SPEAKER_01"
+  ],
+  [
+   4.283468750000001,
+   4.334093750000001,
+   "SPEAKER_00"
+  ],
+  [
+   4.890968750000001,
+   8.535968750000002,
+   "SPEAKER_00"
+  ],
+  [
+   8.907218750000002,
+   11.539718750000002,
+   "SPEAKER_00"
+  ],
+  [
+   12.164093750000003,
+   15.555968750000002,
+   "SPEAKER_01"
+  ],
+  [
+   16.180343750000002,
+   21.47909375,
+   "SPEAKER_00"
+  ],
+  [
+   21.52971875,
+   24.044093750000002,
+   "SPEAKER_00"
+  ],
+  [
+   24.617843750000002,
+   26.94659375,
+   "SPEAKER_01"
+  ],
+  [
+   27.520343750000002,
+   30.43971875,
+   "SPEAKER_00"
+  ],
+  [
+   31.01346875,
+   34.877843750000004,
+   "SPEAKER_01"
+  ],
+  [
+   35.282843750000005,
+   35.299718750000004,
+   "SPEAKER_01"
+  ],
+  [
+   35.299718750000004,
+   35.33346875,
+   "SPEAKER_00"
+  ],
+  [
+   35.33346875,
+   37.57784375,
+   "SPEAKER_01"
+  ],
+  [
+   38.06721875,
+   39.58596875,
+   "SPEAKER_01"
+  ],
+  [
+   40.10909375,
+   40.90221875,
+   "SPEAKER_01"
+  ],
+  [
+   40.90221875,
+   41.94846875,
+   "SPEAKER_00"
+  ],
+  [
+   41.94846875,
+   41.96534375,
+   "SPEAKER_01"
+  ],
+  [
+   41.96534375,
+   42.032843750000005,
+   "SPEAKER_00"
+  ],
+  [
+   42.032843750000005,
+   42.06659375,
+   "SPEAKER_01"
+  ],
+  [
+   42.58971875,
+   53.05221875,
+   "SPEAKER_01"
+  ],
+  [
+   53.642843750000004,
+   54.31784375,
+   "SPEAKER_01"
+  ],
+  [
+   54.469718750000006,
+   55.937843750000006,
+   "SPEAKER_00"
+  ],
+  [
+   56.494718750000004,
+   61.979093750000004,
+   "SPEAKER_01"
+  ],
+  [
+   62.400968750000004,
+   64.81409375,
+   "SPEAKER_01"
+  ],
+  [
+   65.35409375,
+   66.48471875,
+   "SPEAKER_01"
+  ],
+  [
+   67.02471875,
+   69.42096875,
+   "SPEAKER_01"
+  ],
+  [
+   69.92721875000001,
+   71.95221875,
+   "SPEAKER_01"
+  ]
+ ]
+}

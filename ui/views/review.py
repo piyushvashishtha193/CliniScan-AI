@@ -72,6 +72,7 @@ def swap_speakers():
 
 def approve(note):
     added = repository.approve_note(c["id"], note)
+    st.session_state["just_approved"] = c["id"]  # until the doctor opens something else
     st.session_state.pop(f"check-{c['id']}", None)
     st.session_state.pop(f"edit-{c['id']}", None)
     st.toast("Note approved and saved to the patient's record.", icon=":material/check_circle:")
@@ -167,8 +168,41 @@ def patient_tab():
                            icon=":material/download:")
 
 
+def next_patient():
+    """Button callback: New consultation with nothing left over, neither the last patient nor the last recording."""
+    shared.close("consultation")
+    st.session_state["intake"] = st.session_state.get("intake", 0) + 1  # a new number clears the recorder
+    shared.go("consultation")
+
+
+def approved_bar():
+    """
+    What to do after approving. Stays in view under every tab, like the Approve button of a draft.
+    An old visit, opened to look something up, only gets the prescription and the way back.
+    """
+    if not c["reviewed"] or st.session_state.get(f"edit-{c['id']}") or st.session_state.get(f"check-{c['id']}"):
+        return
+    just_now = st.session_state.get("just_approved") == c["id"]
+    with st.container(key="approved-bar"):
+        if just_now:
+            st.markdown("Note approved.")
+        with st.container(key="approved-buttons", horizontal=True):
+            shared.prescription_button(c, patient, "pdf-rx-bar")
+            if just_now:
+                st.button("Next patient", type="primary", icon=":material/arrow_forward:", width="stretch", on_click=next_patient)
+        with st.container(key="approved-links", horizontal=True):
+            st.button(f"Back to {shared.md(patient['name'])}", type="tertiary", on_click=shared.go, args=("patients", patient["id"]))
+            waiting = repository.count_drafts() if just_now else 0
+            if waiting:
+                oldest = repository.list_drafts(limit=waiting)[-1]
+                number = f" ({waiting})" if waiting > 1 else ""
+                st.button(f"Review next note: {shared.md(oldest['patient_name'])}{number}", type="tertiary", on_click=shared.go, args=("review", oldest["id"]))
+
+
 # ---------- Header ----------
-st.button("All notes to review", icon=":material/arrow_back:", type="tertiary", on_click=shared.close, args=("review",))
+with st.container(horizontal=True, horizontal_alignment="distribute"):
+    st.button("All notes to review", icon=":material/arrow_back:", type="tertiary", on_click=shared.close, args=("review",))
+    st.button("Lab reports", icon=":material/lab_panel:", type="tertiary", on_click=shared.go, args=("reports", patient["id"]))
 col1, col2 = st.columns([5, 3], vertical_alignment="center")
 with col1:
     when = f"{shared.visit_date(c['created_at'])} at {shared.clock_time(c['created_at'])}"
@@ -208,13 +242,7 @@ with left, shared.card("transcript"):
     # Long consultations scroll inside the sheet, so the note stays next to what is being read.
     with st.container(height=600 if len(c["transcript"]) > 9 else "content", border=False, key=f"talk-{c['id']}"):
         shared.transcript(c["transcript"])
-    masked = shared.masked_summary(c["masked"])
-    local = c["llm_provider"] == "ollama"
-    with st.expander("What the AI was sent", icon=":material/lock:"):
-        st.caption("Processed on this computer. Nothing was sent to the cloud." if local else
-                   f"{masked[:1].upper() + masked[1:]} hidden before sending." if masked else
-                   "No names, phone numbers or IDs were found in this conversation.")
-        st.code(c["redacted_transcript"] or "", language=None, wrap_lines=True)
+    shared.sent_to_ai(c["redacted_transcript"], c["masked"], c["llm_provider"] == "ollama", "this conversation")
 
 with right, shared.card("note"):
     if not c["soap"]:
@@ -239,13 +267,8 @@ with right, shared.card("note"):
             shared.rx_preview(c["soap"], patient, c["created_at"])
         with tab_patient:
             patient_tab()
+        approved_bar()
 
-col1, col2 = st.columns([1, 1], vertical_alignment="center")
-if c["reviewed"]:
-    remaining = repository.list_drafts(limit=1)
-    if remaining:
-        col1.button("Next note to review", type="primary", icon=":material/arrow_forward:", on_click=shared.go,
-                    args=("review", remaining[0]["id"]))
-with col2.container(horizontal_alignment="right"):
+with st.container(horizontal_alignment="right"):
     if st.button("Delete this visit", icon=":material/delete:", type="tertiary"):
         delete_visit()

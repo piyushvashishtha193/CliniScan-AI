@@ -289,6 +289,8 @@ class _LLMAnswer(BaseModel):
 class Answer:
     text: str
     sources: list  # chunks that were cited: filename, page, text
+    sent: str = ""  # what the LLM got: the masked question and the lines that were found
+    masked: dict = field(default_factory=dict)  # how many identifiers of each kind were hidden
 
 
 ANSWER_PROMPT = """You answer a doctor's question about ONE patient's lab reports.
@@ -337,6 +339,6 @@ def answer_question(patient_id, question, embedder, provider=None, known_names=(
         except Exception:
             parsed = _LLMAnswer(answer=reply)
 
-    restored = redactor.result("").restore(parsed.answer)
+    redaction_ = redactor.result("")
     sources = [hits[i - 1] for i in dict.fromkeys(parsed.citations) if 1 <= i <= len(hits)]
-    return Answer(restored, sources)
+    return Answer(redaction_.restore(parsed.answer), sources, f"Question: {masked_question}\n\n{excerpts}", redaction_.counts)

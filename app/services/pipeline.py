@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from app.services import alignment, diarization, notes, redaction, roles, safety, transcription
+from app.services.romanize import join_names
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,7 @@ def listen(audio_path, whisper_model, diarization_pipeline=None, language=None, 
         utterances = alignment.align(result.segments, turns)
     else:
         utterances = [alignment.Utterance("Speaker", s.start, s.end, s.text) for s in result.segments]
+    utterances = [replace(u, text=join_names(u.text)) for u in utterances]
     return result, utterances, turns, warnings
 
 

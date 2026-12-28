@@ -13,6 +13,8 @@ question ──► that patient's index ──► top chunks (redacted) ──�
 
 In the UI a finished recording is saved straight away as a **draft**; the doctor opens it from Home or *To review*, edits the note next to the transcript, and approves it. The prescription and the patient instructions are made from the approved note.
 
+Lab reports have their own page. It always starts with the choice of the patient, unless it is opened from a patient's record or a visit; with another patient, the last question and answer are gone.
+
 `app/services/pipeline.py` runs the consultation steps. The Streamlit UI and the FastAPI routes both call it, so they can't drift apart.
 
 ## Modules
@@ -36,7 +38,7 @@ In the UI a finished recording is saved straight away as a **draft**; the doctor
 | `app/services/safety.py` | Prescribed medicines vs known allergies |
 | `app/db/` | SQLite schema and queries |
 | `app/api/` | REST API and the background job worker |
-| `ui/` | Streamlit pages: home, new consultation, review, patients |
+| `ui/` | Streamlit pages: home, new consultation, review, lab reports, patients |
 | `eval/` | Evaluation scripts |
 
 ## Decisions

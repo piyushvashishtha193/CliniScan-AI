@@ -134,6 +134,13 @@ header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stForm"] { padding: 0; }
 .st-key-card-note [class*="st-key-FormSubmitter-note"] { position: sticky; bottom: 0; z-index: 5; width: 100% !important; background: var(--paper);
   padding: 12px 0; margin-top: 4px; border-top: 1px solid var(--rule); }
+/* So does the bar with the next steps of an approved note, under every tab. */
+.st-key-card-note > [data-testid="stLayoutWrapper"]:has(> .st-key-approved-bar) { position: sticky; bottom: 0; z-index: 5; background: var(--paper);
+  padding: 12px 0; border-top: 1px solid var(--rule); }
+.st-key-approved-bar { gap: 8px; }
+.st-key-approved-buttons { gap: 8px 16px; }
+.st-key-approved-buttons > div { flex: 1 1 max-content !important; min-width: max-content !important; } /* one under the other if both don't fit */
+.st-key-approved-links, .st-key-samples, .st-key-examples { gap: 4px 20px; }
 .st-key-card-transcript { position: sticky; top: 16px; }
 
 /* Doctor's approval, like the rubber stamp on an OPD paper */
@@ -209,6 +216,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid rgba(14, 90, 76, 0.45
   .st-key-card-transcript { position: static; }
 }
 @media (max-width: 640px) {
+  .st-key-approved-buttons, .st-key-approved-links { flex-direction: column; }
   .block-container { padding: 4.4rem 1rem 3rem; }
   .stMarkdown h1.page-title { font-size: 28px; }
   .guide { grid-template-columns: 1fr; gap: 16px; }

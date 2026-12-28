@@ -109,3 +109,12 @@ def test_diarization_access_errors_are_explained():
                                               "in your fine-grained token settings"))
     assert "gated repos" in hint
     assert "invalid" in diarization._access_hint(Exception("401 Client Error: Invalid credentials"))
+
+
+def test_a_medicine_name_in_two_words_is_joined(monkeypatch):
+    """Whisper wrote "इमलोडि पीन"; the words are converted one by one, so they have to be joined in the sentence."""
+    monkeypatch.setattr(diarization, "diarize", lambda p, path: [SpeakerTurn(0.0, 3.0, "SPEAKER_00")])
+    words = [(0.0, 0.5, " इमलोडि"), (0.5, 1.0, " पीन"), (1.0, 1.4, " 5"), (1.4, 1.8, " मजी"), (1.8, 2.4, " लीजिए")]
+    model = FakeModel([fake_segment(0.0, 2.5, "इमलोडि पीन 5 मजी लीजिए", words)])
+    _, utterances, _, _ = pipeline.listen("x.wav", model, object(), language="hi")
+    assert [u.text for u in utterances] == ["amlodipine 5 mg lijie"]

@@ -10,9 +10,9 @@
     "wer_without_fillers": 0.16473510549513667,
     "der": 0.19665059931066378,
     "role_accuracy": 0.9187234632702788,
-    "faithfulness": 0.9823076923076923,
-    "unsupported_facts_per_note": 0.3,
-    "key_point_recall": 0.9066666666666666,
+    "faithfulness": 0.9842424242424241,
+    "unsupported_facts_per_note": 0.2,
+    "key_point_recall": 0.9633333333333333,
     "real_time_factor": 0.3870248309275298
   },
   "rows": [
@@ -23,36 +23,35 @@
       "wer": 0.23819591261451725,
       "der": 0.2102304551149432,
       "role_accuracy": 0.8772280617834257,
-      "faithfulness": 1.0,
-      "unsupported_facts": 0,
-      "facts": 28,
-      "key_point_recall": 0.8,
-      "unsupported": [],
-      "missed_key_points": [
-        "Conservative management"
+      "faithfulness": 0.9090909090909091,
+      "unsupported_facts": 1,
+      "facts": 11,
+      "key_point_recall": 1.0,
+      "unsupported": [
+        "subjective.symptoms: feverish"
       ],
+      "missed_key_points": [],
       "note": {
-        "chief_complaint": "Diarrhea for the last three days",
+        "chief_complaint": "Diarrhea",
         "subjective": {
-          "history_of_present_illness": "Patient presents with watery and loose stool, going to the toilet 6 to 7 times a day for the last 3 days, accompanied by lower left-sided cramping abdominal pain, weakness, shakiness, feeling hot at the start of symptoms, vomiting initially which has now stopped, and loss of appetite. Symptoms started around the time of eating a Chinese takeaway four days ago.",
+          "history_of_present_illness": "Patient reports loose, watery stools occurring 6-7 times a day for the past 3 days, accompanied by left-sided lower abdominal cramping, weakness, and shakiness. Patient also noted vomiting at the onset of symptoms and feeling hot 3-4 days ago. Patient reports loss of appetite but is able to tolerate fluids.",
           "symptoms": [
-            "Diarrhea",
-            "Loose and watery stool",
-            "Lower left abdominal pain",
-            "Cramping abdominal pain",
-            "Weakness",
-            "Shakiness",
-            "Feeling hot/temperature at start of symptoms",
-            "Vomiting initially",
-            "Loss of appetite"
+            "diarrhea",
+            "watery stools",
+            "loose stools",
+            "lower abdominal pain",
+            "weakness",
+            "shakiness",
+            "vomiting",
+            "feverish",
+            "loss of appetite"
           ],
           "duration": "3 days",
           "past_history": [
-            "Asthma",
-            "Family: Child was vomiting"
+            "Asthma"
           ],
           "current_medications": [
-            "Inhaler for asthma"
+            "Inhaler (for asthma)"
           ],
           "allergies": []
         },
@@ -69,20 +68,26 @@
         "plan": {
           "medications": [
             {
+              "name": "Dioralyte",
+              "dose": null,
+              "frequency": null,
+              "duration": null,
+              "instructions": "Use in the first couple of days."
+            },
+            {
               "name": "Paracetamol",
               "dose": "2 tablets",
-              "frequency": "up to four times a day",
+              "frequency": "up to 4 times a day",
               "duration": "first few days",
               "instructions": null
             }
           ],
           "investigations": [],
           "advice": [
-            "Ensure you're well hydrated, so drinking fluids.",
-            "Get Dioralyte from the pharmacy to help replenish minerals and vitamins.",
-            "Take some time off work for the next two to three days as the infection clears from your system to rest."
+            "Maintain hydration by drinking fluids",
+            "Take time off work for the next 2-3 days to rest"
           ],
-          "follow_up": "If your symptoms haven't got better in three to four days, I'd like to come and see you again."
+          "follow_up": "Return in 3 to 4 days if symptoms have not improved."
         },
         "disclaimer": "AI-generated draft for clinician review."
       },
@@ -98,35 +103,34 @@
       "role_accuracy": 0.9319488086569181,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 20,
+      "facts": 12,
       "key_point_recall": 1.0,
       "unsupported": [],
       "missed_key_points": [],
       "note": {
-        "chief_complaint": "Itchy, red skin and sore skin on chest, arms, and hands for four days.",
+        "chief_complaint": "Itchy, red, sore skin on chest, hands, and inside elbows for 4 days.",
         "subjective": {
-          "history_of_present_illness": "Patient reports four days of very itchy and sore skin mainly on the chest, hands, and inside the elbows. Symptoms are disturbing sleep and concentration. Patient attempted to use previous eczema treatments and a store-bought steroid cream, but symptoms persist.",
+          "history_of_present_illness": "Patient reports 4 days of red, itchy, and sore skin on the chest, hands, and inside of elbows. The itching is constant and disrupting sleep and work concentration. Patient reports the skin is also cracked in areas. Patient tried an over-the-counter steroid cream last night and antihistamines, neither of which provided relief.",
           "symptoms": [
-            "Sore skin",
-            "Red skin",
             "Itchy skin",
+            "Red skin",
+            "Sore skin",
             "Cracked skin"
           ],
           "duration": "4 days",
           "past_history": [
             "Eczema",
-            "Asthma (in the past)"
+            "Asthma (resolved)"
           ],
-          "current_medications": [
-            "Steroid cream (bought from pharmacy last night)"
-          ],
+          "current_medications": [],
           "allergies": []
         },
         "objective": {
           "vitals": [],
           "examination_findings": [
             "Dry skin",
-            "Cracked skin"
+            "Cracked skin",
+            "Rash (on chest, hands, and inside elbows)"
           ]
         },
         "assessment": {
@@ -138,18 +142,18 @@
         "plan": {
           "medications": [
             {
-              "name": "Prescription steroid cream",
+              "name": "Steroid cream",
               "dose": null,
-              "frequency": null,
+              "frequency": "Regular",
               "duration": "7 to 10 days",
-              "instructions": "Use on a regular basis"
+              "instructions": null
             },
             {
               "name": "Emollients",
               "dose": null,
-              "frequency": null,
+              "frequency": "Regular",
               "duration": "7 to 10 days",
-              "instructions": "Use in the bath and shower; use on a regular basis"
+              "instructions": "Use in the bath and shower"
             },
             {
               "name": "Fexofenadine",
@@ -179,26 +183,27 @@
       "role_accuracy": 0.9546532988943414,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 9,
+      "facts": 16,
       "key_point_recall": 1.0,
       "unsupported": [],
       "missed_key_points": [],
       "note": {
-        "chief_complaint": "Headache",
+        "chief_complaint": "Severe throbbing headache on the left side, nausea, vomiting, blurry vision, and light sensitivity.",
         "subjective": {
-          "history_of_present_illness": "Patient reports a terrible throbbing headache on the left side starting at mid-day. Symptoms include visual disturbances (zig-zag lines, blurred vision), nausea, vomiting (twice), and photophobia. Pain worsens with movement of the head or neck. Patient had a similar episode a few weeks ago.",
+          "history_of_present_illness": "Patient reports a sudden onset of a throbbing headache on the left side of the head since mid-day. Symptoms include visual disturbances (zig-zag lines, blurred vision), nausea, vomiting (twice), and photosensitivity. Pain worsens with movement of the head or neck. Patient had a similar episode a few weeks ago.",
           "symptoms": [
-            "headache",
-            "nausea",
-            "vomiting",
+            "throbbing headache",
             "visual disturbances",
             "blurred vision",
-            "photophobia"
+            "nausea",
+            "vomiting",
+            "photophobia",
+            "worsening pain with head movement"
           ],
           "duration": "Since mid-day",
           "past_history": [
-            "Family: Mother has migraines",
-            "Family: Mother has underactive thyroid"
+            "Family: Migraines",
+            "Family: Underactive thyroid"
           ],
           "current_medications": [
             "Microgynon"
@@ -250,8 +255,7 @@
             "Headache diary"
           ],
           "advice": [
-            "Keep a headache diary to identify triggers.",
-            "Seek urgent medical review if headache worsens, does not respond to medication, neck pain worsens, or if new weakness or vision changes occur."
+            "Return straight away if symptoms do not improve in 2-3 days, worsen, or if there is persistent neck pain, limb weakness, or visual changes."
           ],
           "follow_up": "Next week"
         },
@@ -269,25 +273,25 @@
       "role_accuracy": 0.8910088013055055,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 8,
+      "facts": 20,
       "key_point_recall": 1.0,
       "unsupported": [],
       "missed_key_points": [],
       "note": {
-        "chief_complaint": "Feeling under the weather for the past four days with sore throat, runny nose, cough, and general fatigue.",
+        "chief_complaint": "Under the weather for the past four days with sore throat, runny nose, cough, and fatigue.",
         "subjective": {
-          "history_of_present_illness": "Patient has been feeling unwell for 4 days, starting with a sore throat and runny nose, now progressing to a dry cough. Reports feeling tired, congested, having night sweats, muscle aches, headaches, and feeling winded on exertion. Fever was present initially but has subsided.",
+          "history_of_present_illness": "Patient reports feeling unwell for four days, starting with a sore throat and runny nose, now developing a dry cough. Reports fatigue, night sweats, congestion, headache, and generalized muscle aches. Reports fever at the start which has settled. Notes feeling winded on exertion.",
           "symptoms": [
             "sore throat",
             "runny nose",
             "cough",
             "fatigue",
-            "congestion",
+            "nasal congestion",
             "night sweats",
             "fever",
             "shortness of breath on exertion",
             "headache",
-            "muscle pain"
+            "muscle aches"
           ],
           "duration": "4 days",
           "past_history": [
@@ -306,8 +310,9 @@
         },
         "assessment": {
           "provisional_diagnosis": [
+            "Viral illness",
             "Viral upper respiratory tract infection",
-            "Flu"
+            "Influenza"
           ],
           "differential_diagnosis": []
         },
@@ -318,24 +323,23 @@
               "dose": null,
               "frequency": "regular",
               "duration": null,
-              "instructions": "Continue regular use"
+              "instructions": null
             },
             {
               "name": "Ibuprofen",
               "dose": null,
               "frequency": "regular",
               "duration": null,
-              "instructions": "Continue regular use"
+              "instructions": null
             }
           ],
           "investigations": [],
           "advice": [
-            "Get plenty of rest.",
-            "Take a day or two off work.",
-            "Push fluids and stay well-hydrated.",
-            "Seek medical attention sooner if high fever, labored breathing, or chest pain develops."
+            "Take a day or two off work",
+            "Push fluids and stay well-hydrated",
+            "Get plenty of rest"
           ],
-          "follow_up": "Return next week if not better."
+          "follow_up": "Return if not better by next week, or sooner if high fever, labored breathing, or chest pain develops."
         },
         "disclaimer": "AI-generated draft for clinician review."
       },
@@ -351,17 +355,18 @@
       "role_accuracy": 0.9651731576801013,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 7,
+      "facts": 8,
       "key_point_recall": 1.0,
       "unsupported": [],
       "missed_key_points": [],
       "note": {
         "chief_complaint": "Lower abdominal pain and feeling hot and sweaty.",
         "subjective": {
-          "history_of_present_illness": "Patient reports lower abdominal pain below the belly button that started two days ago. Pain is described as burning, constant, and is gradually worsening. Patient reports feeling hot and sweaty, some nausea, and increased urinary frequency with pink-colored urine. Patient reports normal bowel movements after a period of constipation last week.",
+          "history_of_present_illness": "Patient reports lower abdominal pain and feeling hot and sweaty for the past two days. The pain is described as burning, localized below the belly button, gradual in onset, and constant (getting worse). Patient reports recent constipation (resolved) and noticed pink-colored urine with increased frequency, but no dysuria. Patient reports mild nausea but no vomiting or measured fever.",
           "symptoms": [
             "lower abdominal pain",
-            "hot and sweaty",
+            "burning pain",
+            "feeling hot and sweaty",
             "nausea",
             "increased urinary frequency",
             "pink urine"
@@ -369,7 +374,7 @@
           "duration": "2 days",
           "past_history": [],
           "current_medications": [
-            "Implanon"
+            "Implanon (inserted 1 year ago)"
           ],
           "allergies": []
         },
@@ -379,10 +384,10 @@
         },
         "assessment": {
           "provisional_diagnosis": [
-            "Urinary tract infection"
+            "Urine infection"
           ],
           "differential_diagnosis": [
-            "Gut-related issue",
+            "Gut-related condition",
             "Pregnancy-related cause"
           ]
         },
@@ -400,7 +405,7 @@
               "dose": null,
               "frequency": "regular",
               "duration": null,
-              "instructions": null
+              "instructions": "Advisable"
             }
           ],
           "investigations": [
@@ -408,9 +413,9 @@
           ],
           "advice": [
             "Drink plenty of fluids",
-            "Try cranberry juice for urine symptoms"
+            "Try cranberry juice"
           ],
-          "follow_up": "In a few days time if symptoms do not improve or get worse"
+          "follow_up": "In a few days time if symptoms do not improve or worsen"
         },
         "disclaimer": "AI-generated draft for clinician review."
       },
@@ -426,28 +431,27 @@
       "role_accuracy": 0.936592774329994,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 23,
-      "key_point_recall": 0.6666666666666666,
+      "facts": 6,
+      "key_point_recall": 0.8333333333333334,
       "unsupported": [],
       "missed_key_points": [
-        "No chest pain/palpitations",
-        "ankle odema bilaterally"
+        "No chest pain/palpitations"
       ],
       "note": {
         "chief_complaint": "Shortness of breath",
         "subjective": {
-          "history_of_present_illness": "Patient reports shortness of breath worsening over the last couple of weeks, becoming troublesome in the last few days. Patient feels breathless with minimal exertion.",
+          "history_of_present_illness": "Patient reports progressive shortness of breath over the last two weeks, which has worsened in the last few days, particularly on minimal exertion. Patient also reports a mild dry cough and swelling in both ankles over the last few days.",
           "symptoms": [
-            "Shortness of breath",
-            "Dry cough",
-            "Ankle swelling"
+            "shortness of breath",
+            "dry cough",
+            "ankle swelling"
           ],
-          "duration": "Couple of weeks",
+          "duration": "2 weeks",
           "past_history": [
-            "Heart failure",
-            "Small heart attack (approx. 5 years ago)",
+            "heart failure",
+            "small heart attack (5 years ago)",
             "Family: Father died of a heart attack in his early sixties",
-            "Family: Mother had osteoporosis"
+            "Family: Mother has osteoporosis"
           ],
           "current_medications": [
             "Furosemide",
@@ -457,16 +461,17 @@
           "allergies": []
         },
         "objective": {
-          "vitals": [],
+          "vitals": [
+            "saturations OK",
+            "blood pressure OK"
+          ],
           "examination_findings": [
-            "Chest clear",
-            "Saturations OK",
-            "Blood pressure OK"
+            "chest sounds/exam OK"
           ]
         },
         "assessment": {
           "provisional_diagnosis": [
-            "Flare-up of heart failure"
+            "flare-up of heart failure"
           ],
           "differential_diagnosis": []
         },
@@ -481,13 +486,13 @@
             }
           ],
           "investigations": [
-            "Blood test (full blood count, kidney function)",
-            "Echocardiogram"
+            "blood test (full blood count, kidney function)",
+            "echocardiogram"
           ],
           "advice": [
-            "If getting more unwell, breathless, or having chest pain, palpitations or dizziness, call for a consultation sooner"
+            "If you are getting more unwell, feel like you're getting more breathless, or you're having any other symptoms like chest pain, or palpitations or dizziness, call for a follow-up sooner."
           ],
-          "follow_up": "In about a week's time"
+          "follow_up": "in about a week's time"
         },
         "disclaimer": "AI-generated draft for clinician review."
       },
@@ -503,28 +508,25 @@
       "role_accuracy": 0.8817736295153418,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 15,
-      "key_point_recall": 0.6,
+      "facts": 16,
+      "key_point_recall": 0.8,
       "unsupported": [],
       "missed_key_points": [
-        "Sore throat and blocked ears",
-        "viral URTI/? LRTI"
+        "Sore throat and blocked ears"
       ],
       "note": {
-        "chief_complaint": "Cough and cold symptoms with shortness of breath.",
+        "chief_complaint": "Run-down feeling, cough, cold, shortness of breath",
         "subjective": {
-          "history_of_present_illness": "Patient reports feeling run-down for about 5 days with a cough, cold, and a sore throat. Notes feeling short of breath, but denies chest pain. Reports alternating fevers/chills and occasional stiffness in elbows and knees. Mentions a brief episode of diarrhea on the first day. Continues to maintain good appetite and fluid intake.",
+          "history_of_present_illness": "Patient reports feeling run-down for about 5 days starting on Saturday. He has a dry cough that is worse in the morning, a runny nose, sore throat, and shortness of breath without chest pain. He also reported experiencing fevers/chills and a short bout of diarrhea on the first day. He is currently resting and increasing fluid intake.",
           "symptoms": [
             "cough",
-            "cold",
             "runny nose",
             "sore throat",
             "shortness of breath",
             "fever",
             "chills",
-            "sweats",
             "diarrhea",
-            "joint/muscle stiffness"
+            "stiff joints"
           ],
           "duration": "5 days",
           "past_history": [
@@ -544,7 +546,7 @@
         "assessment": {
           "provisional_diagnosis": [
             "Viral illness",
-            "Early signs of flu"
+            "Suspected influenza"
           ],
           "differential_diagnosis": []
         },
@@ -555,14 +557,14 @@
               "dose": null,
               "frequency": "regular",
               "duration": null,
-              "instructions": "Take if feeling hot/cold/sweaty"
+              "instructions": "for fevers/chills/sweats"
             },
             {
               "name": "Amoxicillin",
               "dose": "1 tablet",
               "frequency": "three times a day",
               "duration": null,
-              "instructions": "Start if symptoms do not improve within 24-48 hours"
+              "instructions": "Start only if symptoms do not improve in 24 to 48 hours"
             }
           ],
           "investigations": [],
@@ -584,19 +586,18 @@
       "wer": 0.23415046491969568,
       "der": 0.20997819662466638,
       "role_accuracy": 0.9388413109500157,
-      "faithfulness": 0.9,
-      "unsupported_facts": 2,
-      "facts": 20,
+      "faithfulness": 0.9333333333333333,
+      "unsupported_facts": 1,
+      "facts": 15,
       "key_point_recall": 1.0,
       "unsupported": [
-        "subjective.history_of_present_illness: no soreness",
-        "subjective.history_of_present_illness: no cracking"
+        "subjective.allergies: Allergies: []"
       ],
       "missed_key_points": [],
       "note": {
-        "chief_complaint": "Dry itchy skin on arms and hands.",
+        "chief_complaint": "Dry and itchy skin on arms and hands",
         "subjective": {
-          "history_of_present_illness": "A 26-year-old female presents with dry itchy skin on her arms and hands that started a few days ago, following a swimming session. She reports redness but no spots, fever, sweating, soreness, or cracking. She has been using coconut butter without improvement. She also reports feeling tired.",
+          "history_of_present_illness": "A 26-year-old female presents with dry, itchy, and red skin on her arms and hands, which started a few days ago after going swimming. She reports recent work-related stress and feeling tired, but denies fever, spots, sweating, vomiting, or other systemic symptoms. She has been using coconut butter with no improvement.",
           "symptoms": [
             "dry skin",
             "itchy skin",
@@ -605,13 +606,12 @@
           ],
           "duration": "a few days",
           "past_history": [
-            "Family: Father has asthma",
-            "Family: Mother has hayfever",
-            "Lactose intolerance"
+            "Lactose intolerance",
+            "Family: Dad has asthma",
+            "Family: Mum has hayfever"
           ],
           "current_medications": [
-            "Microgynon",
-            "Coconut butter (topical)"
+            "Microgynon"
           ],
           "allergies": []
         },
@@ -631,27 +631,28 @@
               "name": "Steroid cream",
               "dose": null,
               "frequency": null,
-              "duration": "next few days",
-              "instructions": "Paste on to skin throughout the day"
+              "duration": null,
+              "instructions": "paste on to your skin throughout the day for the next few days"
             },
             {
-              "name": "Emollient",
-              "dose": null,
-              "frequency": null,
-              "duration": "next few days",
-              "instructions": "Paste on to skin throughout the day"
-            },
-            {
-              "name": "Antihistamines (Piriton or Loratadine)",
+              "name": "Emollients",
               "dose": null,
               "frequency": null,
               "duration": null,
-              "instructions": "Over the counter"
+              "instructions": "paste on to your skin throughout the day for the next few days"
+            },
+            {
+              "name": "Antihistamines (Piriton, Loratadine)",
+              "dose": null,
+              "frequency": null,
+              "duration": null,
+              "instructions": "over the counter, can help with itchiness"
             }
           ],
           "investigations": [],
           "advice": [
-            "Patient information leaflet on dermatitis provided"
+            "Apply steroid creams and emollients to skin throughout the day for the next few days.",
+            "Try over the counter antihistamines for itchiness."
           ],
           "follow_up": "Next week if symptoms are not getting better"
         },
@@ -669,27 +670,26 @@
       "role_accuracy": 0.9209481914943414,
       "faithfulness": 1.0,
       "unsupported_facts": 0,
-      "facts": 13,
+      "facts": 23,
       "key_point_recall": 1.0,
       "unsupported": [],
       "missed_key_points": [],
       "note": {
-        "chief_complaint": "Pain while passing urine for a few days.",
+        "chief_complaint": "Pain when urinating.",
         "subjective": {
-          "history_of_present_illness": "A 19-year-old female presents with stinging pain while urinating and lower abdominal cramping for a few days. She reported a small amount of blood in the urine earlier today and noted an unusual smell.",
+          "history_of_present_illness": "A 19-year-old female presents with stinging pain when urinating and lower abdominal cramping for a few days. She reported a small amount of blood in her urine earlier today and noted that the urine smells unusual. She denies increased urinary frequency, fever, vomiting, nausea, or diarrhea.",
           "symptoms": [
-            "dysuria",
-            "stinging pain during urination",
+            "stinging pain when urinating",
             "lower abdominal cramping",
-            "hematuria",
-            "abnormal urine odor"
+            "blood in urine",
+            "unusual urine odor"
           ],
           "duration": "a few days",
           "past_history": [
-            "Irritable Bowel Syndrome (IBS)"
+            "IBS"
           ],
           "current_medications": [
-            "over-the-counter bicarbonate"
+            "over the counter bicarbonate (tried a couple of days ago, didn't help)"
           ],
           "allergies": [
             "Clindamycin (causes swelling)"
@@ -701,7 +701,7 @@
         },
         "assessment": {
           "provisional_diagnosis": [
-            "Urinary tract infection (UTI)"
+            "urinary tract infection"
           ],
           "differential_diagnosis": []
         },
@@ -717,13 +717,13 @@
           ],
           "investigations": [],
           "advice": [
-            "Drink plenty of fluids",
-            "Try cranberry juice",
-            "Avoid sexual activity until symptoms clear up",
-            "Continue using barrier contraception",
-            "Monitor for high temperatures, back pain, or worsening of condition"
+            "Drink plenty of fluids.",
+            "Try cranberry juice for symptom relief.",
+            "Avoid sexual activity until symptoms clear up.",
+            "Continue using barrier contraception.",
+            "Seek medical attention if symptoms persist after a week, if a fever develops, if back pain occurs, or if feeling generally unwell."
           ],
-          "follow_up": "Call or return by the end of the week if not better"
+          "follow_up": "If not better by the end of this week, call or return for review."
         },
         "disclaimer": "AI-generated draft for clinician review."
       },
@@ -737,31 +737,29 @@
       "wer": 0.2708994708994709,
       "der": 0.2384268803257477,
       "role_accuracy": 0.8890665980928033,
-      "faithfulness": 0.9230769230769231,
-      "unsupported_facts": 1,
-      "facts": 13,
+      "faithfulness": 1.0,
+      "unsupported_facts": 0,
+      "facts": 5,
       "key_point_recall": 1.0,
-      "unsupported": [
-        "plan.advice: Avoid recreational smoking"
-      ],
+      "unsupported": [],
       "missed_key_points": [],
       "note": {
-        "chief_complaint": "Burning pain when passing urine and increased urinary frequency for almost a week.",
+        "chief_complaint": "Burning pain when passing urine and increased urinary frequency.",
         "subjective": {
-          "history_of_present_illness": "A 19-year-old female presents with burning, stinging pain during urination and increased urinary frequency for almost a week, which is interfering with her daily activities. She also reports a dull aching pain in the lower abdomen, which is worse during urination. She noticed her urine appeared pink today. She denies fever, nausea, vomiting, or pain radiating to the back or sides.",
+          "history_of_present_illness": "Patient is a 19-year-old female presenting with burning and stinging sensation when urinating and increased urinary frequency for under a week. She reports dull aching pain at the bottom of her abdomen, which is worse when passing urine. She noticed her urine was pink today.",
           "symptoms": [
-            "Dysuria",
-            "Urinary frequency",
-            "Lower abdominal ache",
-            "Pink urine"
+            "burning pain on micturition",
+            "increased urinary frequency",
+            "lower abdominal ache",
+            "pink urine"
           ],
           "duration": "Just under a week",
           "past_history": [
-            "IBS (Irritable Bowel Syndrome)"
+            "IBS"
           ],
           "current_medications": [
             "Combined oral contraceptive pill",
-            "Medication for IBS (name unknown)"
+            "Mebeverine (for IBS)"
           ],
           "allergies": [
             "Clindamycin"
@@ -773,7 +771,7 @@
         },
         "assessment": {
           "provisional_diagnosis": [
-            "Urinary tract infection (UTI)",
+            "UTI",
             "Cystitis"
           ],
           "differential_diagnosis": []
@@ -784,7 +782,7 @@
               "name": "Trimethoprim or Nitrofurantoin",
               "dose": null,
               "frequency": null,
-              "duration": "3 days",
+              "duration": null,
               "instructions": null
             },
             {
@@ -792,16 +790,16 @@
               "dose": null,
               "frequency": null,
               "duration": null,
-              "instructions": "For pain"
+              "instructions": "for pain"
             }
           ],
           "investigations": [
-            "Urine sample"
+            "Urine sample for lab analysis"
           ],
           "advice": [
-            "Ensure good hydration and drink plenty of fluids",
-            "Avoid recreational smoking",
-            "Monitor for fever, back pain, or vomiting and seek medical attention if these occur"
+            "Drink plenty of fluids",
+            "Avoid smoking weed",
+            "Monitor for fever, back pain, and vomiting"
           ],
           "follow_up": "Next week if symptoms do not improve"
         },

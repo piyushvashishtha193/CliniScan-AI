@@ -21,8 +21,16 @@ def test_english_words_in_hindi_letters_get_their_english_spelling():
     assert romanize("मेट्फोमिन 500, टैस्ट, रिपॉर्ट, फोन नम्मर") == "metformin 500, test, report, phone number"
 
 
+def test_medicine_names_that_whisper_splits():
+    assert romanize("इमलोडि पीन अब मत लीजिए, टेल मी सार्टन 40 मजी") == "amlodipine ab mat lijie, telmisartan 40 mg"
+    assert romanize("क्रियातिनीन और पूताश्यम का टेस्ट") == "creatinine aur potassium ka test"
+    assert romanize("एक पिन दो, माँ जी") == "ek pin do, maan ji"
+
+
 def test_unknown_medicines_are_never_turned_into_known_ones():
     assert romanize("मेटोप्रोलोल") not in ENGLISH and romanize("एमिकासिन") not in ENGLISH
+    for other in ("फेलोडि पीन", "फेलोडिपिन", "निमोडिपिन", "सिलनिडिपिन", "ओल्मे सार्टन", "लोसार्टन"):
+        assert romanize(other) not in ENGLISH and "amlodipine" not in romanize(other) and "telmisartan" not in romanize(other)
 
 
 def test_everyday_hindi_words_are_left_alone():

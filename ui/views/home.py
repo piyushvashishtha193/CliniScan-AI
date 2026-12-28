@@ -69,7 +69,8 @@ if today or repository.has_consultations():
             if stats["avg_note_seconds"]:
                 facts.append(f"Notes took {stats['avg_note_seconds']:.0f} seconds on average from recording to draft.")
             if stats["masked_today"]:
-                facts.append(f"{stats['masked_today']} personal details were hidden from the AI.")
+                facts.append("1 personal detail was hidden from the AI." if stats["masked_today"] == 1 else
+                             f"{stats['masked_today']} personal details were hidden from the AI.")
             st.caption(" ".join(facts))
 
 # ---------- Older drafts ----------

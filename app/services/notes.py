@@ -26,6 +26,9 @@ Rules:
 - A diagnosis goes in "assessment" only if the doctor stated it or clearly implied it.
 - Medicines the patient already took go in subjective.current_medications;
   medicines the doctor prescribes go in plan.medications.
+- If the patient says they missed, forgot, stopped or changed a medicine, keep its dose and frequency in
+  subjective.current_medications and add this after them in parentheses, in English, with the time the patient gave.
+  Only if it was said, never guess: a medicine that "didn't help" was not said to be stopped.
 - Start with "doctor_orders": copy, word for word, each sentence in which the DOCTOR tells the patient what to take, do or avoid,
   which test to have, or when to come back. Leave out questions, and polite or encouraging remarks about what the patient already does.
 - Everything in "plan" must come from "doctor_orders". What the patient already does, eats or takes belongs in "subjective".

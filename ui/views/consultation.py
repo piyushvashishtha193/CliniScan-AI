@@ -24,9 +24,9 @@ class DemoAudio:
         return self._bytes
 
 
-def demo_visit(intake, sex):
-    """Light version: this server is too small for the speech models, so there are two visits, already turned into text."""
-    clip, transcript, language, about = shared.DEMO_VISITS["M" if sex == "M" else "F"]
+def demo_visit(intake, patient):
+    """Light version: this server is too small for the speech models, so the visits are already turned into text."""
+    clip, transcript, language, about = shared.demo_visit(patient)
     shared.sheet_title("Demo visit", about)
     st.audio(str(clip))
     st.info("**This recording was processed earlier.** Whisper and pyannote turned it into text and separated the two voices "
@@ -55,27 +55,13 @@ patient = shared.open_patient("patient_id")
 
 # ---------- Choose the patient first ----------
 if not patient:
-    shared.header("New consultation", "Choose the patient first, so the visit goes into the right record." if LIGHT_MODE else
-                  "Choose the patient before you record, so the visit goes into the right record.")
-    with shared.card("pick"):
-        patients = {p["id"]: p for p in repository.list_patients()}
-        if patients:
-            col1, col2 = st.columns([4, 1], vertical_alignment="bottom")
-            pick = col1.selectbox("Patient", list(patients), index=None, placeholder="Search by name",
-                                  format_func=lambda i: ", ".join(x for x in (patients[i]["name"], shared.patient_meta(patients[i])) if x))
-            col2.button("Continue", type="primary", disabled=pick is None, width="stretch", on_click=shared.go,
-                        args=("consultation", pick))
-        else:
-            shared.sheet_title("No patients yet", "Add the first one to start.")
-        if st.button("Add a new patient", icon=":material/person_add:", type="tertiary" if patients else "primary"):
-            shared.add_patient(then="consultation")
+    shared.choose_patient("consultation", "New consultation",
+                          "Choose the patient first, so the visit goes into the right record." if LIGHT_MODE else
+                          "Choose the patient before you record, so the visit goes into the right record.")
     st.stop()
 
 # ---------- Patient and settings ----------
-col1, col2 = st.columns([5, 1.2], vertical_alignment="center")
-with col1:
-    shared.header(patient["name"], shared.patient_meta(patient), f'<div class="head-tags">{shared.tags(patient)}</div>')
-col2.button("Change patient", width="stretch", on_click=shared.close, args=("consultation",))
+shared.chosen_patient("consultation", patient)
 
 left, right = st.columns([7, 5], gap="medium")
 with left, shared.card("record"):
@@ -83,7 +69,7 @@ with left, shared.card("record"):
     agreed = False
     if LIGHT_MODE:
         settings = shared.settings()
-        audio = demo_visit(intake, patient["sex"])
+        audio = demo_visit(intake, patient)
     else:
         shared.sheet_title("Record the visit", "Talk as you normally would. The recording is deleted once the note is written.")
         shared.settings_controls()

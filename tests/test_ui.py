@@ -105,6 +105,10 @@ def test_demo_visitors_do_not_share_data(visit, tmp_path, monkeypatch):
     assert len(list((tmp_path / "demo").iterdir())) == 2
 
 
+def buttons(app):
+    return {b.label for b in app.button} | {d.proto.label for d in app.get("download_button")}
+
+
 def press(app, *labels):
     """Press a button; for a button in a dialog also give the one that opens it, because AppTest reruns the whole page."""
     for label in labels:
@@ -210,26 +214,204 @@ def test_where_each_line_was_said(visit, monkeypatch):
     assert "Rest<small>Not found in the conversation. Check it." in text and "Fever<small>The conversation says the opposite." in text
 
 
+# ---------- Lab reports ----------
+def report(patient, filename="lab.pdf", text="Haemoglobin 11.2 g/dL"):
+    from app.db import database
+
+    with database.connect() as conn:
+        rid = conn.execute("INSERT INTO reports (patient_id, filename, pages) VALUES (?, ?, 1)", (patient, filename)).lastrowid
+        conn.execute("INSERT INTO report_chunks (report_id, patient_id, page, text) VALUES (?, ?, 1, ?)", (rid, patient, text))
+    return rid
+
+
+@pytest.fixture
+def answers(monkeypatch):
+    """rag.answer_question without models: remembers who was asked about, and answers with that patient's number."""
+    from app.services import rag
+
+    asked = []
+
+    def answer(patient, question, *a, **k):
+        asked.append((patient, question))
+        source = {"filename": "lab.pdf", "page": 1, "scanned": 0, "text": "Haemoglobin 11.2"}
+        return rag.Answer(f"Answer for patient {patient}", [source], "Question: <PERSON_1> ka Hb?\n\n[1] Haemoglobin 11.2", {"PERSON": 1})
+
+    monkeypatch.setattr(rag, "answer_question", answer)
+    return asked
+
+
+def test_lab_reports_is_in_the_menu_and_asks_for_the_patient_first(visit):
+    import sys
+
+    text = page_text(open_page("reports"))
+    assert "Lab reports" in text and "Choose the patient whose reports" in text and "Ask the reports" not in text
+    assert list(sys.modules["shared"].PAGES) == ["home", "consultation", "review", "reports", "patients"]
+
+
+def test_without_a_report_there_is_nothing_to_ask(visit):
+    app = open_page("reports", reports_patient_id=visit[0])
+    text = page_text(app)
+    assert "Asha Verma" in text and "Allergic to Penicillin" in text and "Change patient" in buttons(app)
+    assert "Add a report first, then ask questions about it." in text and not app.text_input
+
+
+def test_an_answer_shows_its_sources_and_what_the_ai_was_sent(visit, answers):
+    report(visit[0])
+    app = open_page("reports", reports_patient_id=visit[0])
+    app.text_input(key="report_question").input("Asha ka Hb?").run()
+    assert f"Answer for patient {visit[0]}" in page_text(app) and answers == [(visit[0], "Asha ka Hb?")]
+    assert {"lab.pdf, page 1", "What the AI was sent"} <= {e.label for e in app.status}  # AppTest calls an expander with an icon "status"
+    assert "<PERSON_1> ka Hb?" in app.code[0].value and "1 name hidden before sending." in " ".join(c.value for c in app.caption)
+
+
+def test_another_patient_starts_without_the_old_question_and_reports(visit, answers):
+    other = repository.create_patient("Ravi Rao")
+    report(visit[0], "asha.pdf")
+    report(other, "ravi.pdf")
+    app = open_page("reports", reports_patient_id=visit[0])
+    app.text_input(key="report_question").input("Hb?").run()
+    assert "asha.pdf" in page_text(app) and "ravi.pdf" not in page_text(app)
+    press(app, "Change patient")
+    assert "Choose the patient" in page_text(app) and "asha.pdf" not in page_text(app)
+    app.session_state["reports_patient_id"] = other
+    app.run()
+    text = page_text(app)
+    assert "ravi.pdf" in text and "asha.pdf" not in text and "Answer for" not in text
+    assert app.text_input(key="report_question").value == "" and len(answers) == 1  # nothing was asked for Ravi
+
+
+def test_the_question_is_also_cleared_when_the_page_opens_for_someone_else(visit, answers):
+    """From another patient's record, without "Change patient" in between."""
+    other = repository.create_patient("Ravi Rao")
+    report(visit[0])
+    report(other)
+    app = open_page("reports", reports_patient_id=visit[0])
+    app.text_input(key="report_question").input("Hb?").run()
+    app.session_state["reports_patient_id"] = other
+    app.run()
+    assert app.text_input(key="report_question").value == "" and "Answer for" not in page_text(app) and len(answers) == 1
+
+
+def test_the_record_and_the_visit_lead_to_the_reports(visit):
+    report(visit[0], "asha.pdf")
+    record = open_page("patients", profile_id=visit[0])
+    assert "asha.pdf" in page_text(record) and not record.get("file_uploader") and not record.text_input
+    press(record, "Open lab reports")
+    assert record.session_state["reports_patient_id"] == visit[0] and "Ask the reports" in page_text(record)
+    app = open_page("review", review_id=visit[1])
+    press(app, "Lab reports")
+    assert app.session_state["reports_patient_id"] == visit[0] and "asha.pdf" in page_text(app)
+
+
+def test_sample_reports_and_example_questions_are_for_the_demo_only(visit, monkeypatch, answers):
+    from app.core import config
+
+    report(visit[0], "sample_lab_report.pdf")
+    samples, examples = {"Digital report", "Poor scan", "Hindi scan"}, {"HbA1c kitna hai?", "Is haemoglobin low?", "Vitamin D kitna hai?"}
+    assert not (samples | examples) & buttons(open_page("reports", reports_patient_id=visit[0]))
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    app = open_page("reports", reports_patient_id=visit[0])
+    assert samples | examples <= buttons(app)
+    assert [b.label for b in app.button if b.disabled] == ["Digital report"]  # it is already there
+    press(app, "Vitamin D kitna hai?")
+    assert answers == [(visit[0], "Vitamin D kitna hai?")] and app.text_input(key="report_question").value == "Vitamin D kitna hai?"
+
+
 def test_the_sample_report_warns_too(visit, monkeypatch):
-    """Regression: "Use a sample report" put Ramesh Sharma's report into any record without the warning."""
+    """Regression: a sample put Ramesh Sharma's report into any record without the warning."""
     from app.core import config
     from app.services import rag
 
     open_page()  # loads ui/shared.py with demo mode off, so the page below uses the test database
     saved = []
-    monkeypatch.setattr(config, "DEMO_MODE", True)  # shows the button
+    monkeypatch.setattr(config, "DEMO_MODE", True)  # shows the buttons
     monkeypatch.setattr(rag, "add_pages", lambda patient, pages, filename, embedder: saved.append(patient))
-    app = open_page("patients", profile_id=visit[0])
-    press(app, "Use a sample report")
+    app = open_page("reports", reports_patient_id=visit[0])
+    press(app, "Digital report")
     warning = " ".join(w.value for w in app.warning)
     assert "Is this the right patient?" in warning and "Ramesh Sharma" in warning and "Asha Verma" in warning
-    press(app, "Use a sample report", "Don't save")
+    press(app, "Digital report", "Don't save")
     assert saved == []
-    press(app, "Use a sample report")
-    press(app, "Use a sample report", "Save it here anyway")
+    press(app, "Digital report")
+    press(app, "Digital report", "Save it here anyway")
     assert saved == [visit[0]]
 
     ramesh = repository.create_patient("Ramesh Sharma")
-    app = open_page("patients", profile_id=ramesh)
-    press(app, "Use a sample report")
+    app = open_page("reports", reports_patient_id=ramesh)
+    press(app, "Digital report")
     assert saved == [visit[0], ramesh] and not app.warning  # his own report: saved straight away
+
+
+# ---------- The bar after approval ----------
+@pytest.fixture
+def approved(visit):
+    repository.approve_note(visit[1], SOAPNote.model_validate(VALID))
+    return visit
+
+
+def just_approved(visit, **state):
+    """The page right after the doctor pressed Approve."""
+    return open_page("review", review_id=visit[1], just_approved=visit[1], **state)
+
+
+def test_only_an_approved_note_has_the_bar(visit):
+    draft = open_page("review", review_id=visit[1])
+    assert "Note approved." not in page_text(draft) and "Next patient" not in buttons(draft)
+    repository.approve_note(visit[1], SOAPNote.model_validate(VALID))
+    app = just_approved(visit)
+    assert "Note approved." in page_text(app) and {"Next patient", "Back to Asha Verma"} <= buttons(app)
+    assert [d.proto.label for d in app.get("download_button")].count("Prescription PDF") == 2  # at the top and in the bar
+
+
+def test_approving_shows_the_full_bar(visit):
+    app = open_page("review", review_id=visit[1])
+    press(app, "Approve note")
+    assert "Note approved." in page_text(app) and "Next patient" in buttons(app)
+
+
+def test_an_old_visit_only_has_the_prescription_and_the_way_back(approved):
+    repository.save_consultation(repository.create_patient("Ravi Rao"), make_result())  # a draft is waiting
+    app = open_page("review", review_id=approved[1])
+    assert "Back to Asha Verma" in buttons(app) and [d.proto.label for d in app.get("download_button")].count("Prescription PDF") == 2
+    assert "Note approved." not in page_text(app) and not {b for b in buttons(app) if b.startswith(("Next patient", "Review next note"))}
+
+
+def test_a_note_is_not_just_approved_any_more_after_leaving_it(approved):
+    app = just_approved(approved)
+    press(app, "Back to Asha Verma")
+    assert "just_approved" not in app.session_state
+
+
+def test_next_patient_starts_empty(approved):
+    app = just_approved(approved, patient_id=approved[0], intake=3, use_demo=3)  # left over from the last visit
+    press(app, "Next patient")
+    assert "Choose the patient" in page_text(app) and "Record the visit" not in page_text(app)
+    assert "patient_id" not in app.session_state
+    assert app.session_state["intake"] == 4  # a new recorder, and the last demo recording doesn't start again
+
+
+def test_back_to_the_patient(approved):
+    repository.create_patient("Ravi Rao")
+    app = just_approved(approved)
+    press(app, "Back to Asha Verma")
+    assert app.session_state["profile_id"] == approved[0] and "Allergic to Penicillin" in page_text(app)
+
+
+def test_review_next_note_opens_the_oldest_draft(approved):
+    assert not any(b.startswith("Review next note") for b in buttons(just_approved(approved)))
+    oldest = repository.save_consultation(repository.create_patient("Ravi Rao"), make_result())
+    assert "Review next note: Ravi Rao" in buttons(just_approved(approved))  # no number if it is the only one
+    repository.save_consultation(repository.create_patient("Meera Joshi"), make_result())
+    app = just_approved(approved)
+    press(app, "Review next note: Ravi Rao (2)")
+    assert app.session_state["review_id"] == oldest
+    assert "Ravi Rao" in page_text(app) and "Note approved." not in page_text(app)
+
+
+def test_the_bar_is_hidden_while_editing_and_confirming(approved):
+    editing = just_approved(approved, **{f"edit-{approved[1]}": True})
+    assert "Save and approve" in buttons(editing) and "Next patient" not in buttons(editing)
+    note = SOAPNote.model_validate(VALID).model_dump()
+    note["plan"]["medications"] = [{"name": "Augmentin 625"}]
+    confirming = just_approved(approved, **{f"check-{approved[1]}": note})
+    assert "Approve anyway" in buttons(confirming) and "Next patient" not in buttons(confirming)

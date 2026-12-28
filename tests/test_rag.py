@@ -72,6 +72,8 @@ def test_answer_cites_sources_and_redacts(setup, monkeypatch):
 
     assert "Ramesh" not in seen["prompt"]  # neither in the excerpts nor in the question
     assert "a.pdf" not in seen["prompt"]   # file names often carry the patient's name
+    assert answer.sent.startswith("Question: <PERSON_1> ka HbA1c kitna hai?") and answer.sent.split("\n\n", 1)[1] in seen["prompt"]
+    assert "Ramesh" not in answer.sent and answer.masked["PERSON"] == 1  # what the page shows is what was sent
     assert answer.text.endswith("for Ramesh Sharma.")
     assert answer.sources and answer.sources[0]["filename"] == "a.pdf"
     assert "date 12 Nov 2026, page 2" in seen["prompt"]  # printed on page 1 only, needed on every excerpt

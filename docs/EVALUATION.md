@@ -57,9 +57,9 @@ After a change to the judge, `python -m eval.run_eval rejudge` scores the saved 
 | wer without fillers | 16.5% |
 | der | 19.7% |
 | role accuracy | 91.9% |
-| faithfulness | 98.2% |
-| unsupported facts per note | 0.30 |
-| key point recall | 90.7% |
+| faithfulness | 98.4% |
+| unsupported facts per note | 0.20 |
+| key point recall | 96.3% |
 | real time factor | 0.39 |
 
 Raw results: `eval/results/primock_2026-12-28.json`
@@ -142,6 +142,7 @@ the judge counting an empty field. This is a very small model; a bigger one does
 ## Where it was said (28 Dec 2026)
 
 `python -m eval.sources_eval` takes the 10 notes of the last PriMock57 run and adds six lines from another patient's note to each.
+These numbers are from the notes before the rule about missed medicines (below).
 
 | | Result |
 |---|---|
@@ -153,6 +154,23 @@ the judge counting an empty field. This is a very small model; a bigger one does
 
 At first the model gave a symptom as said when the patient had denied it ("Any vomiting?" "No."). Now it has to answer "said" or "denied" for
 each line. The local model `qwen2.5:3b` pointed to the wrong sentence for 12 of 20 lines of a short visit, so this is off in local mode.
+
+## Missed, stopped or changed medicines (28 Dec 2026)
+
+In the Hinglish demo the patient says that she often forgot her Metformin last month, and the note left it out. Now it is written next to
+the medicine. Each demo visit was written 5 times before and after:
+
+| | Before | After |
+|---|---|---|
+| Sunita's note mentions the missed doses | 0 of 5 | 5 of 5 |
+| The English visit, where no medicine is mentioned, gets one | 0 of 5 | 0 of 5 |
+| Ramesh's note says that he stopped amlodipine, with no allergy and no other new medicine than telmisartan | not made yet | 5 of 5 (backup model) |
+| Wrong facts, PriMock57 consultations 1-10 | 3 of 156 | 2 of 132 |
+| Key points, consultations 1-10 | 90.7% | 96.3% |
+| Wrong facts, consultations 11-30 | 6 of 343 | 9 of 427 |
+
+Differences this small are chance: the same notes get slightly different scores each time. Examples in the rule were copied into notes ("stopped a
+week ago" when the patient had said two weeks), so it has none. A medicine that "didn't help" can still be called stopped (1 of 6).
 
 ## The patient's name (28 Dec 2026)
 

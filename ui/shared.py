@@ -25,14 +25,22 @@ LANGUAGES = {"Hinglish": "hi", "English": "en", "Auto": None}
 PRIVACY = {"Cloud, masked": "gemini", "Local only": "ollama"}
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 DEMO_CLIP = SAMPLES / "demo_consultation.wav"
-# The light version starts from these, chosen by the patient's sex so the voice fits: recording, saved transcript, language, what it is
+# The light version starts from these, one for each demo patient: recording, saved transcript, language, what it is
 DEMO_VISITS = {
-    "F": (SAMPLES / "demo_hinglish.wav", SAMPLES / "demo_hinglish.json", "hi",
-          "A made-up 70 second visit of Sunita Verma in Hinglish. Both voices are computer voices."),
-    "M": (DEMO_CLIP, SAMPLES / "demo_transcript.json", "en",
-          "A 75 second mock consultation in English, from PriMock57 (CC BY 4.0)."),
+    "Sunita Verma": (SAMPLES / "demo_hinglish.wav", SAMPLES / "demo_hinglish.json", "hi",
+                     "A made-up 70 second visit of Sunita Verma in Hinglish. Both voices are computer voices."),
+    "Ramesh Gupta": (SAMPLES / "demo_ramesh.wav", SAMPLES / "demo_ramesh.json", "hi",
+                     "A made-up 70 second visit of Ramesh Gupta in Hinglish. Both voices are computer voices."),
+    "Aarav Mehta": (DEMO_CLIP, SAMPLES / "demo_transcript.json", "en",
+                    "A 75 second mock consultation in English, from PriMock57 (CC BY 4.0)."),
 }
-SAMPLE_REPORT = SAMPLES / "sample_lab_report.pdf"
+
+
+def demo_visit(patient):
+    """The demo patients have their own recording. For a new patient the voice should at least fit the sex."""
+    return DEMO_VISITS.get(patient["name"]) or DEMO_VISITS["Aarav Mehta" if patient["sex"] == "M" else "Sunita Verma"]
+
+
 MED_COLUMNS = ["name", "dose", "frequency", "duration", "instructions"]
 
 
@@ -83,11 +91,12 @@ def load_styles(ui_dir):
 # What each page has open. Opening a page from the sidebar starts it fresh: "To review" shows the
 # list, and "New consultation" asks for the patient again, so nobody is recorded into the record of
 # the previous patient.
-OPEN_ITEM = {"review": "review_id", "patients": "profile_id", "consultation": "patient_id"}
+OPEN_ITEM = {"review": "review_id", "patients": "profile_id", "consultation": "patient_id", "reports": "reports_patient_id"}
 
 
 def go(page, item_id=None):
     """Button callback: open a page, optionally on one visit or patient."""
+    st.session_state.pop("just_approved", None)
     if page in OPEN_ITEM and item_id is not None:
         st.session_state[OPEN_ITEM[page]] = item_id
     st.session_state["go_to"] = page
@@ -139,12 +148,36 @@ def settings_controls():
 
 
 def open_patient(key):
-    """The patient open on a page ("patient_id" or "profile_id"), or None if there is none any more."""
+    """The patient open on a page ("patient_id", "profile_id" or "reports_patient_id"), or None if there is none any more."""
     pid = st.session_state.get(key)
     patient = repository.get_patient(pid) if pid else None
     if pid and not patient:
         st.session_state.pop(key, None)
     return patient
+
+
+def choose_patient(page, title, sub):
+    """What New consultation and Lab reports show first."""
+    header(title, sub)
+    with card("pick"):
+        patients = {p["id"]: p for p in repository.list_patients()}
+        if patients:
+            col1, col2 = st.columns([4, 1], vertical_alignment="bottom")
+            pick = col1.selectbox("Patient", list(patients), index=None, placeholder="Search by name",
+                                  format_func=lambda i: ", ".join(x for x in (patients[i]["name"], patient_meta(patients[i])) if x))
+            col2.button("Continue", type="primary", disabled=pick is None, width="stretch", on_click=go, args=(page, pick))
+        else:
+            sheet_title("No patients yet", "Add the first one to start.")
+        if st.button("Add a new patient", icon=":material/person_add:", type="tertiary" if patients else "primary"):
+            add_patient(then=page)
+
+
+def chosen_patient(page, patient):
+    """Name, age and allergies of the patient chosen on a page, and the way back to the choice."""
+    col1, col2 = st.columns([5, 1.2], vertical_alignment="center")
+    with col1:
+        header(patient["name"], patient_meta(patient), f'<div class="head-tags">{tags(patient)}</div>')
+    col2.button("Change patient", width="stretch", on_click=close, args=(page,))
 
 
 def sidebar():
@@ -232,6 +265,22 @@ def masked_summary(counts):
     """"1 name and 2 places", or "" when nothing was masked."""
     parts = [f"{n} {MASK_NAMES.get(k, (k.lower(), k.lower()))[n != 1]}" for k, n in sorted(counts.items()) if n]
     return " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
+
+
+def sent_to_ai(text, masked, local, what):
+    """Closed section with exactly what the LLM got. masked: how many identifiers of each kind were hidden."""
+    hidden = masked_summary(masked)
+    with st.expander("What the AI was sent", icon=":material/lock:"):
+        st.caption("Processed on this computer. Nothing was sent to the cloud." if local else
+                   f"{hidden[:1].upper() + hidden[1:]} hidden before sending." if hidden else
+                   f"No names, phone numbers or IDs were found in {what}.")
+        st.code(text or "", language=None, wrap_lines=True)
+
+
+def report_row(r):
+    pages = f"{r['pages']} page{'s' if r['pages'] != 1 else ''}" + (", read from a scan" if r["scanned"] else "")
+    return (f'<div class="reg" style="min-height:40px"><div class="who">{html.escape(r["filename"])}'
+            f'<small>{pages}, added {day(r["uploaded_at"]).replace("Today", "today")}</small></div></div>')
 
 
 def md(text):
@@ -542,12 +591,19 @@ def _meds(df):
 # ---------- Downloads ----------
 def pdf_buttons(consultation, patient):
     """Note and prescription PDFs. Until the note is approved they carry a DRAFT mark."""
-    note, visit = consultation["soap"], visit_date(consultation["created_at"])
-    reviewed = bool(consultation["reviewed"])
-    who = re.sub(r"[^\w-]+", "_", patient["name"]).strip("_") or "patient"
-    stamp_ = visit.replace(" ", "")
     col1, col2 = st.columns(2)
-    col1.download_button("Note PDF", export.note_pdf(note, patient, visit, reviewed), icon=":material/download:",
-                         file_name=f"note_{who}_{stamp_}.pdf", mime="application/pdf", key="pdf-note", width="stretch")
-    col2.download_button("Prescription PDF", export.prescription_pdf(note, patient, visit, reviewed), icon=":material/download:",
-                         file_name=f"prescription_{who}_{stamp_}.pdf", mime="application/pdf", key="pdf-rx", width="stretch")
+    with col1:
+        _pdf_button("Note PDF", export.note_pdf, "note", consultation, patient, "pdf-note")
+    with col2:
+        prescription_button(consultation, patient, "pdf-rx")
+
+
+def prescription_button(consultation, patient, key):
+    _pdf_button("Prescription PDF", export.prescription_pdf, "prescription", consultation, patient, key)
+
+
+def _pdf_button(label, make, kind, consultation, patient, key):
+    visit = visit_date(consultation["created_at"])
+    who = re.sub(r"[^\w-]+", "_", patient["name"]).strip("_") or "patient"
+    st.download_button(label, make(consultation["soap"], patient, visit, bool(consultation["reviewed"])), icon=":material/download:",
+                       file_name=f"{kind}_{who}_{visit.replace(' ', '')}.pdf", mime="application/pdf", key=key, width="stretch")

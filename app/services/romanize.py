@@ -44,7 +44,7 @@ COMMON = {
 # match: turning one medicine into another would be worse than an odd spelling.
 ENGLISH = {
     "allergy": "elarji alarji", "doctor": "doktar daktar", "patient": "peshent", "problem": "problam prablam", "sugar": "shugar",
-    "control": "kantrol kontrol", "BP": "bipi", "by": "bhaay baay", "test": "test", "report": "riport report", "phone": "phon fon",
+    "control": "kantrol kontrol", "BP": "bipi", "by": "bhaay baay", "test": "test", "report": "riport report riput", "phone": "phon fon",
     "number": "nambar nammar nombar", "fasting": "phaasting faasting", "minute": "minat mint minit", "walk": "vok", "fever": "phivar fivar",
     "cough": "kauph kauf koph", "body": "bodi", "headache": "hedek", "throat": "throt trot", "red": "red", "chest": "chest",
     "clear": "kliyar klir kliar", "viral": "vaayral vaairal", "infection": "imphekshan inphekshan infekshan", "rash": "raish resh",
@@ -53,16 +53,19 @@ ENGLISH = {
     "vomiting": "vomiting vomting", "motion": "moshan", "operation": "opareshan opreshan", "diabetes": "daayabitij daayabitiz daaybitij daaybitiz", "oxygen": "oksijan",
     "metformin": "metphormin metformin metphomin metfomin", "penicillin": "penisilin penesilin painesilin", "paracetamol": "pairaasitaamol pairaasitamol",
     "Dolo": "dolo", "Crocin": "krosin", "azithromycin": "ejithromaaisin ejithromaysin", "amoxicillin": "emoksisilin", "insulin": "insulin",
-    "pantoprazole": "paintoprajol paintopraajol", "amlodipine": "emlodipin", "cetirizine": "sitrijin setirijin", "ibuprofen": "aaibuprophen",
-    "aspirin": "espirin",
+    "pantoprazole": "paintoprajol paintopraajol", "amlodipine": "emlodipin amlodipin imlodipin", "cetirizine": "sitrijin setirijin", "ibuprofen": "aaibuprophen",
+    "aspirin": "espirin", "telmisartan": "telmisaartan telmisartan",
     # lab reports
     "haemoglobin": "himoglobin hemoglobin himoglobina", "platelet": "pletlet pletlets", "count": "kaaunt kaunt", "cholesterol": "kolestrol kolesterol kolestrol",
-    "creatinine": "krietinin kriyetinin kretinin", "urea": "yuriya", "uric": "yurik", "acid": "esid", "triglycerides": "traaiglisraaid traaiglisaraaid",
-    "sodium": "sodiyam", "potassium": "potaishiyam potesiyam potaisiyam", "calcium": "kailshiyam kailsiyam", "bilirubin": "bilirubin", "albumin": "elbyumin",
+    "creatinine": "krietinin kriyetinin kretinin kriyaatinin", "urea": "yuriya", "uric": "yurik", "acid": "esid", "triglycerides": "traaiglisraaid traaiglisaraaid",
+    "sodium": "sodiyam", "potassium": "potaishiyam potesiyam potaisiyam putaashyam potaashiyam", "calcium": "kailshiyam kailsiyam", "bilirubin": "bilirubin", "albumin": "elbyumin",
     "vitamin": "vitaamin", "lymphocytes": "limphosaait limphosaaits", "neutrophils": "nyutrophil nyutrophils", "eosinophils": "iosinophil iosinophils",
     "pathology": "paitholoji", "lab": "laib", "sample": "saimpal", "ESR": "iesaaar", "TSH": "tiesaech", "HDL": "echdiel", "LDL": "eldiel",
     "WBC": "dablyubisi dablyuubisi", "RBC": "aarbisi",
 }
+# The same for names that Whisper splits: "इमलोडि पीन", "टेल मी सार्टन"
+SPLIT = [(re.compile(pattern), english) for pattern, english in (
+    (r"\b(?:a|e|i|ai)mlo[dr](?:i|e|)[ -]pin\b", "amlodipine"), (r"\btel[ -]?mi[ -]?s(?:aa|a)rtan\b", "telmisartan"), (r"(?<=\d )(?:em|ma?)ji\b", "mg"))]
 HBA1C = re.compile("एच\\s?बी\\s?ए\\s?[1१]\\s?सी")  # letters and a digit, so not one word
 DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
@@ -90,7 +93,14 @@ def romanize(text):
     # NFC splits the one-character forms of dotted letters into letter + dot, which is what the tables above know.
     text = unicodedata.normalize("NFC", text).replace("।", ".").replace("॥", ".")
     text = HBA1C.sub("HbA1c", text).translate(DIGITS)
-    return WORD.sub(lambda m: COMMON.get(m.group()) or _english(_word(m.group())), text)
+    return join_names(WORD.sub(lambda m: COMMON.get(m.group()) or _english(_word(m.group())), text))
+
+
+def join_names(text):
+    """Medicine names that came out as two words. Also needed once the words of a recording, converted one by one, are a sentence."""
+    for pattern, english in SPLIT:
+        text = pattern.sub(english, text)
+    return text
 
 
 def _english(word):

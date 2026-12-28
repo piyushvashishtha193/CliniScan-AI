@@ -29,6 +29,7 @@ shared.PAGES.update({
     "consultation": st.Page(views / "consultation.py", title="New consultation", icon=":material/mic:"),
     "review": st.Page(views / "review.py", title=f"To review ({to_review})" if to_review else "To review",
                       icon=":material/fact_check:"),
+    "reports": st.Page(views / "reports.py", title="Lab reports", icon=":material/lab_panel:"),
     "patients": st.Page(views / "patients.py", title="Patients", icon=":material/group:"),
 })
 pages = list(shared.PAGES.values())

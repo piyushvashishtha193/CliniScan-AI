@@ -10,7 +10,7 @@ Doctors in Indian OPDs see dozens of patients a day, and most consultations swit
 - a draft **SOAP note** the doctor checks, edits and approves
 - a printable **prescription** in the usual Indian OPD format
 - simple **instructions for the patient** in Hinglish or English
-- answers to questions about the patient's **lab reports** (PDF, scan or phone photo), with the source page
+- answers to questions about the patient's **lab reports** (PDF, scan or phone photo) on their own page, with the source page and exactly what the AI was sent
 - for every line of the note, **where it was said**: who, when and the exact words
 
 Names, phone numbers, IDs and addresses are masked before any text reaches a cloud LLM. There is also a fully local mode: once the models are downloaded, the app contacts nothing but your own computer.
@@ -23,7 +23,9 @@ Recording starts only after the patient's consent is ticked. If the patient in t
 |---|---|
 | ![Review screen: transcript next to the editable note](docs/images/review.png) | ![Prescription tab](docs/images/prescription.png) |
 | **Home** | **Patient record** |
-| ![Home dashboard](docs/images/home.png) | ![Patient record with visits and lab reports](docs/images/patient.png) |
+| ![Home dashboard](docs/images/home.png) | ![Patient record with all visits and a list of the lab reports](docs/images/patient.png) |
+| **Lab reports** | |
+| ![Lab reports page: a question about a scanned Hindi report, the answer and its source](docs/images/reports.png) | |
 
 <sub>Screenshots use made-up patients.</sub>
 
@@ -62,11 +64,11 @@ Measured on 28 December 2026 with Whisper `small` on a GTX 1650 and `gemini-3.1-
 | The same without "um" and "uh", and with "ok" = "okay" | 16.5% (13–20%) |
 | Time given to the wrong speaker, missed or added (DER) | 19.7% (13–24%) |
 | Speech time with the right Doctor/Patient label | 91.9% (88–97%) |
-| Facts in the note that the conversation supports | 98.2% per note; 3 of 156 facts were wrong |
-| Real doctor's key points that are in the note | 90.7% |
+| Facts in the note that the conversation supports | 98.4% per note; 2 of 132 facts were wrong |
+| Real doctor's key points that are in the note | 96.3% |
 | Speed | 1 minute of audio takes 23 seconds |
 
-Notes were written from the reference transcripts, so these scores don't include speech-to-text mistakes. The note prompt was improved on these 10 consultations; on 20 others, 337 of 343 facts were supported. Before that, something the patient already did could become the doctor's advice ("continue vaping"): in 3 of 16 notes, now in 0 of 16. Mistakes still happen, which is why a note stays a draft until the doctor approves it. The judge is also Gemini, and it has to quote its evidence. It was checked against 5 notes that another AI model, not a clinician, had read next to the conversations.
+Notes were written from the reference transcripts, so these scores don't include speech-to-text mistakes. The note prompt was improved on these 10 consultations; on 20 others, 418 of 427 facts were supported. Before that, something the patient already did could become the doctor's advice ("continue vaping"): in 3 of 16 notes, now in 0 of 16. Mistakes still happen, which is why a note stays a draft until the doctor approves it. The judge is also Gemini, and it has to quote its evidence. It was checked against 5 notes that another AI model, not a clinician, had read next to the conversations.
 
 **30 questions on lab reports**: 25 of 25 answered correctly with the right source, 5 of 5 "not found" when the value wasn't there, and 26 of 26 rows read correctly from poor scans. These are made-up reports in one simple layout, so real ones will be harder.
 
@@ -132,7 +134,7 @@ app/
   db/          SQLite schema and queries
   api/         FastAPI app and background jobs
   schemas/     Pydantic models (SOAP note, API)
-ui/            Streamlit app: home, new consultation, review, patients
+ui/            Streamlit app: home, new consultation, review, lab reports, patients
 eval/          evaluation scripts
 docker/        start script and a test that uses the finished image
 tests/         unit tests and a check that every page opens (fake models, run in CI)
@@ -146,7 +148,7 @@ The UI and the API both call `app/services/pipeline.py`, so they always run the 
 
 - Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
 - Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into). Of 90 unseen cities and addresses in Hindi, it hid 68 completely. Unusual names and places can slip through; the selected patient's own name is always hidden. Check it with `python -m eval.masking_eval`.
-- The local mode is private, but its 3B model is not good enough for real notes: about 1 in 4 facts was wrong (31 of 131, against 3 of 156 with Gemini), including doses nobody had said. In one test it prescribed penicillin to a patient who had just said she was allergic to it. The app marks these notes with a warning, and looks for drug allergies in the conversation by rules, without an LLM.
+- The local mode is private, but its 3B model is not good enough for real notes: about 1 in 4 facts was wrong (31 of 131, against 3 of 156 with Gemini in the same test), including doses nobody had said. In one test it prescribed penicillin to a patient who had just said she was allergic to it. The app marks these notes with a warning, and looks for drug allergies in the conversation by rules, without an LLM.
 - "Where it was said" needs the cloud model. The small local model pointed to the wrong sentence for 12 of 20 lines, so it is switched off in local mode.
 - The name check only works if the patient says their name. In 57 mock consultations it caught 41 names, all correctly; in some of the others the name was never said. Names that sound almost the same can slip through.
 - Background jobs run in a single worker thread inside the API process. In the Streamlit app, processing runs in the page, so leaving the page mid-way stops it.
