@@ -103,7 +103,7 @@ def check_scan(filename, pages):
         with col1:
             shared.picture(page.image, f"Page {page.number} of the report")
         if page.not_english:
-            col2.error("Parts of this page are in Hindi or another script that can't be read from a scan yet, so test names "
+            col2.error("Parts of this page are in a script that can't be read from a scan (only English and Hindi can), so test names "
                        "may be missing. Type them in, or don't save this report.", icon=":material/translate:")
         if page.check:
             col2.warning("Look closely at:  \n" + "  \n".join(shared.md(row) for row in page.check), icon=":material/search:")

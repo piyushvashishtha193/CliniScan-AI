@@ -28,7 +28,8 @@ Streamlit gives an app between 690 MB and 2.7 GB. Measured on Windows with the l
 | Start | 165 MB |
 | Name masking loaded | 272 MB |
 | Search model loaded, PDF report added | 359 MB |
-| Reading a scan | 422 MB, with a short peak of 587 MB |
+| Reading a scan in English | 422 MB, with a short peak of 588 MB |
+| Reading a scan in Hindi | 440 MB, with a short peak of 609 MB |
 
 Two things keep it low: the int8 search model (about 100 MB less than the full one, same lines found for all 25 eval
 questions) and finding text on a smaller copy of a scan (the peak was 1,081 MB before, all 26 eval rows still correct).

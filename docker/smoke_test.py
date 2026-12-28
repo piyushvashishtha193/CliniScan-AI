@@ -22,6 +22,10 @@ assert sum(word in heard.text.lower() for word in ("three days", "toilet", "stom
 print("Scan:", str(page)[:200])
 assert "HbA1c" in str(page) and "7.8" in str(page)
 
+[page] = rag.read_report(Path("samples/sample_lab_report_hindi_scan.pdf"))
+print("Hindi scan:", page.text[:200])
+assert "शुगर" in page.text and "142" in page.text
+
 masked = redaction.Redactor(redaction.load_analyzer()).redact("Mera naam Sunita Sharma hai, main Jaipur se hoon, number 9829045127")
 print("Masking:", masked)
 assert not any(secret in masked for secret in ("Sunita", "Sharma", "Jaipur", "98290"))

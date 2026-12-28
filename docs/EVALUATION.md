@@ -109,6 +109,22 @@ On the 20 others the mistake didn't happen before either, so there the change ma
 being too strict. The first attempt at this fix doubled two doses ("two tablets a day" became "2 tablets, twice a day"), so the prompt now
 says what a dose is, and every dose in the 30 notes was compared with the doctor's words.
 
+## Hindi scans (28 Dec 2026)
+
+Made-up lab reports in Hindi and in Hindi mixed with English, in four fonts, each as a clean page and as a poor scan (tilted, grey, noisy):
+24 pages with 168 table rows, and 8 pages with sentences.
+
+| | Before | With the Hindi model |
+|---|---|---|
+| Value, unit and range right | 84 of 84 on the half that was compared | 168 of 168 |
+| Test name right (at least 85% of its letters) | 8 of 84 on the half that was compared | 168 of 168, 143 without any mistake |
+| Sentences right (at least 95% of the letters) | none | 32 of 32 |
+| Questions about two poor Hindi scans answered correctly (Gemini) | - | 16 of 16 |
+| English pages read exactly as before | | 44 of 44, from clean to very noisy |
+
+It also read a sideways page, a photo taken at an angle with a shadow, and scans tilted by 3 degrees. These reports were drawn by a computer: real
+ones have stamps, folds and other fonts, and have not been tested.
+
 ## Local model (28 Dec 2026)
 
 The same 10 PriMock57 consultations, with the notes written by Ollama `qwen2.5:3b` and judged in the same way.

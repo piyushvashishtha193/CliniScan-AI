@@ -8,7 +8,7 @@ so a question can only ever retrieve that patient's reports.
 import json
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +40,7 @@ class Page:
     scanned: bool = False
     check: list = field(default_factory=list)  # rows OCR was unsure about
     image: object = None                       # the page picture, to compare a scan with its text
-    not_english: bool = False                  # parts are in Hindi or another script OCR can't read
+    not_english: bool = False                  # parts are in a script OCR can't read (not English or Hindi)
 
 
 def read_report(path):
@@ -203,7 +203,8 @@ def add_pages(patient_id, pages, filename, embedder, db_path=None, index_dir=Non
     """Store and index pages that are already read (and, for scans, checked). Returns (report_id, chunk count)."""
     import faiss
 
-    chunks = chunk_pages(pages)
+    # A Hindi scan is shown to the doctor in Hindi letters, like the picture; it is stored in Roman, like everything else
+    chunks = chunk_pages([replace(p, text=_one_script(p.text)) for p in pages])
     if not chunks:
         raise ValueError("no text was found in it")
     with log_latency("rag_ingest"):

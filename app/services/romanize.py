@@ -37,7 +37,7 @@ COMMON = {
     "साहब": "sahab", "डॉ": "Dr", "दवाई": "dawai", "दवा": "dawa", "रात": "raat", "हफ्ता": "hafta", "हफ्ते": "hafte", "हफते": "hafte",
     "महीने": "mahine", "महिने": "mahine", "मीठा": "meetha", "कमजोरी": "kamzori", "कम्जोरी": "kamzori", "चक्कर": "chakkar", "चकर": "chakkar",
     # How Whisper often mishears short everyday words ("ठीक है" -> "तीके", "दवाई" -> "दबाई").
-    "दबाई": "dawai", "तीके": "theek hai", "ठीके": "theek hai", "तीक": "theek", "थीक": "theek", "दर्थ": "dard", "दर्ध": "dard", "मीथा": "meetha",
+    "दबाई": "dawai", "तीके": "theek hai", "ठीके": "theek hai", "डी": "D", "बी": "B", "तीक": "theek", "थीक": "theek", "दर्थ": "dard", "दर्ध": "dard", "मीथा": "meetha",
 }
 # English words that Whisper writes in Hindi letters: how they sound -> how doctors write them. Without this
 # "एलर्जी" and "आलर्जी" came out as "elarji" and "aalarji". Only listed sounds are replaced, never the nearest
@@ -55,7 +55,15 @@ ENGLISH = {
     "Dolo": "dolo", "Crocin": "krosin", "azithromycin": "ejithromaaisin ejithromaysin", "amoxicillin": "emoksisilin", "insulin": "insulin",
     "pantoprazole": "paintoprajol paintopraajol", "amlodipine": "emlodipin", "cetirizine": "sitrijin setirijin", "ibuprofen": "aaibuprophen",
     "aspirin": "espirin",
+    # lab reports
+    "haemoglobin": "himoglobin hemoglobin himoglobina", "platelet": "pletlet pletlets", "count": "kaaunt kaunt", "cholesterol": "kolestrol kolesterol kolestrol",
+    "creatinine": "krietinin kriyetinin kretinin", "urea": "yuriya", "uric": "yurik", "acid": "esid", "triglycerides": "traaiglisraaid traaiglisaraaid",
+    "sodium": "sodiyam", "potassium": "potaishiyam potesiyam potaisiyam", "calcium": "kailshiyam kailsiyam", "bilirubin": "bilirubin", "albumin": "elbyumin",
+    "vitamin": "vitaamin", "lymphocytes": "limphosaait limphosaaits", "neutrophils": "nyutrophil nyutrophils", "eosinophils": "iosinophil iosinophils",
+    "pathology": "paitholoji", "lab": "laib", "sample": "saimpal", "ESR": "iesaaar", "TSH": "tiesaech", "HDL": "echdiel", "LDL": "eldiel",
+    "WBC": "dablyubisi dablyuubisi", "RBC": "aarbisi",
 }
+HBA1C = re.compile("एच\\s?बी\\s?ए\\s?[1१]\\s?सी")  # letters and a digit, so not one word
 DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -80,7 +88,8 @@ def romanize(text):
     if not has_devanagari(text):
         return text
     # NFC splits the one-character forms of dotted letters into letter + dot, which is what the tables above know.
-    text = unicodedata.normalize("NFC", text).translate(DIGITS).replace("।", ".").replace("॥", ".")
+    text = unicodedata.normalize("NFC", text).replace("।", ".").replace("॥", ".")
+    text = HBA1C.sub("HbA1c", text).translate(DIGITS)
     return WORD.sub(lambda m: COMMON.get(m.group()) or _english(_word(m.group())), text)
 
 

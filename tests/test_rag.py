@@ -92,7 +92,7 @@ def test_hindi_report_is_romanized_and_masked():
     from app.services.redaction import Redactor
 
     text = rag._one_script("रोगी का नाम : सुनीता शर्मा(cid:15)\nदि(cid:18)नांक : 12/11/2026\nहीमोग्लोबिन 11.2 g/dL")
-    assert text == "rogi ka naam : sunita sharma\ndinaank : 12/11/2026\nhimoglobin 11.2 g/dL"
+    assert text == "rogi ka naam : sunita sharma\ndinaank : 12/11/2026\nhaemoglobin 11.2 g/dL"
     assert rag.report_date(text) == "12/11/2026"
     for known in (["Sunita Sharma"], []):  # also when the record has a different spelling
         assert "sunita" not in Redactor(known_names=known).redact_many([text])[0]

@@ -3,6 +3,9 @@ Read scanned lab reports and phone photos of reports (RapidOCR, runs locally on 
 
 OCR returns separate boxes: "Haemoglobin", "11.2", "g/dL", "13.0 - 17.0". What matters in a lab
 report is which value belongs to which test, so the boxes are put back into table rows by position.
+
+The main model reads English and numbers. On a page that seems to have Hindi, a second small model looks at the same boxes, and
+its reading is used only where it finds Hindi letters. So English reports are read exactly as without it.
 """
 
 import logging
@@ -11,6 +14,7 @@ import re
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -21,8 +25,13 @@ logger = logging.getLogger(__name__)
 
 MAX_SIDE = 2600          # phone photos are larger than OCR needs
 CHECK_BELOW = 0.90       # rows with a less certain box than this are shown to the doctor as "check"
-# The English model turns Hindi letters into Chinese ones: a sure sign that a page isn't in English.
+MIN_SCORE = 0.5          # what the English model is less sure of than this is noise
+# The English model turns letters of other scripts into Chinese ones: a sure sign that a page isn't only in English.
 UNREADABLE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+HINDI_MODEL = Path(__file__).parent / "ocr_models" / "devanagari_PP-OCRv5_rec_mobile.onnx"
+HINDI_LETTER = re.compile(r"[\u0904-\u0939\u0958-\u0961]")  # without digits and vowel signs
+HINDI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+HINDI_SCORE = 0.75
 # Finding the text on a full-size page needs about 600 MB for a moment. On a small server that step looks
 # at a smaller copy; the letters are still read at full size. All 26 rows of the eval scans stay correct.
 LIGHT_FIND_SIDE = 960
@@ -58,6 +67,15 @@ def _engine():
     return RapidOCR(params={"Global.log_level": "error", **small})
 
 
+@lru_cache(maxsize=1)
+def _hindi_engine():
+    """Only the part that reads letters; loaded for the first page with Hindi."""
+    from rapidocr import LangRec, OCRVersion, RapidOCR
+
+    return RapidOCR(params={"Global.log_level": "error", "Rec.lang_type": LangRec.DEVANAGARI, "Rec.ocr_version": OCRVersion.PPOCRV5,
+                            "Rec.model_path": str(HINDI_MODEL)})
+
+
 def read_page(image):
     """image: a PIL image. Returns (rows of text from top to bottom, the image the right way up)."""
     with _one_page_at_a_time, log_latency("ocr_page"):
@@ -80,11 +98,58 @@ def _prepare(image):
 
 def _read(image):
     """[(corners as a 4x2 array, text, score)]"""
-    result = _engine()(np.asarray(image)[:, :, ::-1], use_cls=False)
+    pixels = np.asarray(image)[:, :, ::-1]
+    result = _engine()(pixels, use_cls=False, use_rec=True, text_score=0.0)
     if result.boxes is None:
         return []
-    return [(np.asarray(b, dtype=float), t.strip(), float(s))
-            for b, t, s in zip(result.boxes, result.txts, result.scores, strict=True) if t.strip()]
+    boxes = [(np.asarray(b, dtype=float), t.strip(), float(s)) for b, t, s in zip(result.boxes, result.txts, result.scores, strict=True)]
+    if any(_maybe_hindi(*box) for box in boxes):
+        boxes = _read_hindi(pixels, boxes + _blank_boxes(pixels, boxes))
+    return [(box, text, score) for box, text, score in boxes if text and score >= MIN_SCORE]
+
+
+def _blank_boxes(pixels, boxes):
+    """Boxes with text in which the English model saw nothing at all; the library leaves them out of its result."""
+    found = _engine()(pixels, use_cls=False, use_rec=False)
+    if found.boxes is None:
+        return []
+    known = np.array([box.mean(axis=0) for box, *_ in boxes])
+    return [(np.asarray(b, dtype=float), "", 0.0) for b in found.boxes
+            if np.abs(known - np.asarray(b, dtype=float).mean(axis=0)).max(axis=1).min() > 3]
+
+
+def _maybe_hindi(box, text, score):
+    """Signs that the English model met another script: Chinese letters, an unsure word, or "30" in a box as wide as a sentence."""
+    return bool(UNREADABLE.search(text)) or (score < 0.7 and sum(c.isalpha() for c in text) >= 3) or _too_wide(box, text, 2.0)
+
+
+def _too_wide(box, text, factor):
+    width, height = _size(box)  # a printed letter is about half as wide as it is high
+    return width > factor * height * (len(text) + 1)
+
+
+def _read_hindi(pixels, boxes):
+    """Read the boxes again with the Hindi model, and keep its text where it finds Hindi letters."""
+    from rapidocr.utils.process_img import get_rotate_crop_image
+
+    def is_number(box, text, score):
+        return score >= 0.9 and not _too_wide(box, text, 1.3) and not re.search(r"[^\d\s.,:/%<>()~-]", text)
+
+    words = [i for i, box in enumerate(boxes) if not is_number(*box)]
+    if not words:
+        return boxes
+    found = _hindi_engine().recognize_txt([get_rotate_crop_image(pixels, boxes[i][0].astype(np.float32)) for i in words])
+    boxes = list(boxes)
+    for i, text, score in zip(words, found.txts, found.scores, strict=True):
+        box, english, english_score = boxes[i]
+        if len(HINDI_LETTER.findall(text)) < 2 or score < HINDI_SCORE:
+            continue
+        text, score = text.strip().translate(HINDI_DIGITS), float(score)
+        numbers = re.findall(r"\d+", english)
+        if numbers and numbers != re.findall(r"\d+", text) and english_score > 0.6:
+            score = min(score, 0.6)  # a dose or a value in this line that the two models read differently: the doctor has to look
+        boxes[i] = (box, text, score)
+    return boxes
 
 
 def _size(box):

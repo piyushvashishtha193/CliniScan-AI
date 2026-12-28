@@ -94,7 +94,7 @@ Your name, degree and registration number for prescriptions go in `.env` (`DOCTO
 | Evaluation | `python -m eval.run_eval primock --limit 10` (see [docs/EVALUATION.md](docs/EVALUATION.md)) |
 | Docker | `docker build -t cliniscan .` then `docker run -p 8501:8501 -p 8000:8000 --env-file .env cliniscan` |
 
-A mock lab report for trying the Q&A, and a poor scan of it for the OCR, are in [`samples/`](samples/). With `samples/demo_consultation.wav` present
+A mock lab report for trying the Q&A, and poor scans in English and Hindi for the OCR, are in [`samples/`](samples/). With `samples/demo_consultation.wav` present
 (make it with `python -m eval.demo_clip`), New consultation → Upload audio offers a **Use the demo recording** button.
 
 A light version for a small free server (Streamlit Community Cloud) runs with `LIGHT_MODE=true` and `ui/requirements.txt`: the demo visit starts
@@ -144,7 +144,7 @@ The UI and the API both call `app/services/pipeline.py`, so they always run the 
 - Background jobs run in a single worker thread inside the API process. In the Streamlit app, processing runs in the page, so leaving the page mid-way stops it.
 - The allergy check covers common drug groups and brands only; it is a safety net, not an interaction database.
 - No user accounts: one clinic, one doctor. In demo mode every visitor gets a separate copy with made-up patients, gone when they refresh.
-- OCR reads printed English reports. It does not read handwriting or Hindi script (the app says so when it sees one), and can misread a reference range on a poor scan, so scans are checked by the doctor before they are saved.
+- OCR reads printed English and Hindi. It does not read handwriting or other scripts (the app says so when it sees one), and it can misread a letter or a reference range on a poor scan, so the doctor compares every scan with its text before it is saved. Hindi was tested on made-up reports only.
 
 ## Author
 

@@ -66,7 +66,7 @@ HINGLISH_WORDS = {
     "meetha", "mitha", "namak", "pyaas", "pyas", "peshab", "peshaab", "wazan", "vajan", "laal", "aaram",
     "ghar", "bahar", "ilaj", "bimari", "beemari", "khun", "chini", "adrak", "phal", "sabzi", "sabji", "roti", "chawal",
     "zakhm", "jakhm", "chot", "sirhiyan", "dhumrapan", "sharab", "tambaku", "khub", "khoob", "sara", "saara", "bima", "agle", "agla",
-    "pichle", "pichla", "hamesha", "shayad", "zaroor", "jaroor", "zaroorat", "pairon", "aankhon", "haathon", "kandhe", "haart", "kidni", "sarjari", "riports", "kailshiyam", "vitamin", "said", "saaid",
+    "pichle", "pichla", "hamesha", "shayad", "zaroor", "jaroor", "zaroorat", "pairon", "aankhon", "haathon", "kandhe", "haart", "kidni", "sarjari", "riports", "calcium", "vitamin", "said", "saaid",
     # people and age
     "umar", "bachpan", "bachcha", "bachchi", "bachche", "mata", "pita", "maa", "didi", "bhaiya", "bhai", "behen", "bahen", "aunty",
     "uncle", "dada", "dadi", "nana", "nani", "baba", "beta", "beti", "bete", "bahu", "saas", "sasur", "husband", "wife", "pati",

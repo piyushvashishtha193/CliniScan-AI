@@ -68,7 +68,7 @@ class ReportAdded(BaseModel):
     chunks: int
     scanned_pages: int = 0     # read by OCR: compare the values with the original
     check: list[str] = []      # rows OCR was unsure about
-    not_english: bool = False  # a scan has Hindi or another script OCR can't read: text is missing
+    not_english: bool = False  # a scan has a script OCR can't read (not English or Hindi): text is missing
 
 
 class Question(BaseModel):
