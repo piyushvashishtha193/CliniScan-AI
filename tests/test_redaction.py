@@ -172,3 +172,21 @@ def test_a_name_ends_with_its_line():
     assert _trim_name_span(text, 0, 22) == _trim_lower_name(text, 0, 22) == (0, 12)
     assert Redactor().redact("Patient: Sunita Verma\nCollected: 20 Nov") == "Patient: <PERSON_1>\nCollected: 20 Nov"
     assert Redactor().redact("Mrs. Sunita\nCollected today") == "Mrs. <PERSON_1>\nCollected today"
+
+
+def test_addresses_and_cities_are_masked_in_any_case():
+    for line, left in (("main jaipur se aaya hoon", "main <PLACE_1> se aaya hoon"), ("Hum Kota mein rehte hain.", "Hum <PLACE_1> mein rehte hain."),
+                       ("ghar gandhi nagar mein hai", "ghar <PLACE_1> mein hai"), ("main sektar 15 se aayi hoon", "main <PLACE_1> se aayi hoon"),
+                       ("Address: Flat 302, Green Park Apartments, Sector 21, Noida 201301", "Address: <PLACE_1>")):
+        assert Redactor().redact(line) == left
+    assert Redactor().redact_many(["Ghar Gandhi Nagar mein hai.", "Nagar nigam ka hospital hai."])[1] == "Nagar nigam ka hospital hai."
+
+
+def test_everyday_uses_of_address_words_stay():
+    for line in ("kal road accident hua, gali mein gir gaya", "mujhe pata nahi", "phir ghar gaya tha", "bharpur paani piyo", "colony count 100000",
+                 "platelets 150000 hain", "park mein roz walk karo", "room number 5 mein jaiye", "bed number 12", "hospital se aaya hoon", "do guna kar do"):
+        assert Redactor().redact(line) == line
+
+
+def test_an_email_is_masked_whole():
+    assert Redactor().redact("mail ramesh.k@gmail.com par bhejo") == "mail <EMAIL_1> par bhejo"

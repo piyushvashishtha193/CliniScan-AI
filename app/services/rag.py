@@ -125,7 +125,10 @@ class Embedder:
             from sentence_transformers import SentenceTransformer
 
             with log_latency("embedding_load"):
-                self._model = SentenceTransformer(self.model_name, device="cpu")
+                try:
+                    self._model = SentenceTransformer(self.model_name, device="cpu", local_files_only=True)
+                except Exception:  # not downloaded yet
+                    self._model = SentenceTransformer(self.model_name, device="cpu")
         vectors = self._model.encode(list(texts), normalize_embeddings=True, show_progress_bar=False)
         return np.asarray(vectors, dtype="float32")
 
@@ -150,14 +153,19 @@ class OnnxEmbedder:
         from tokenizers import Tokenizer
 
         with log_latency("embedding_load"):
-            tokenizer = Tokenizer.from_file(hf_hub_download(self.REPO, "tokenizer.json", revision=self.REVISION))
+            def file(name):
+                try:
+                    return hf_hub_download(self.REPO, name, revision=self.REVISION, local_files_only=True)
+                except Exception:  # not downloaded yet
+                    return hf_hub_download(self.REPO, name, revision=self.REVISION)
+
+            tokenizer = Tokenizer.from_file(file("tokenizer.json"))
             tokenizer.enable_truncation(512)
             tokenizer.enable_padding()
             options = onnxruntime.SessionOptions()
             options.enable_cpu_mem_arena = False  # give memory back after each call
             options.intra_op_num_threads = 2
-            self._session = onnxruntime.InferenceSession(hf_hub_download(self.REPO, self.FILE, revision=self.REVISION),
-                                                         options, providers=["CPUExecutionProvider"])
+            self._session = onnxruntime.InferenceSession(file(self.FILE), options, providers=["CPUExecutionProvider"])
             self._tokenizer = tokenizer
 
     def encode(self, texts):

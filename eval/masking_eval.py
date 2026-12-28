@@ -3,7 +3,7 @@ How many names does the masking miss, and how many ordinary words does it hide b
 
     python -m eval.masking_eval
 
-Made-up sentences, with the names in [brackets]. Each one is checked as written, in lower case (the text Whisper's
+Made-up sentences, with the names and places in [brackets]. Each one is checked as written, in lower case (the text Whisper's
 Hindi output turns into has no capital letters), and some are in Devanagari. No name is given to the masking beforehand:
 in the app the selected patient's own name is always masked.
 """
@@ -73,6 +73,25 @@ NAMED_HINDI = """
 [सीता देवी] के साथ आई हूँ।
 """.strip().splitlines()
 
+PLACES = """
+Main [Jaipur] se aaya hoon.
+Hum [Lucknow] se aaye hain, train se.
+Ghar [Malviya Nagar] mein hai.
+Mera address hai [24, Shanti Nagar, Tonk Road, Jaipur].
+Hum [Indore] mein rehte hain.
+Pehle [Kanpur] mein ilaaj chala tha.
+[Gandhi Colony] ke paas clinic hai unka.
+Beta [Bangalore] mein kaam karta hai.
+[House number 45], [Ram Gali] mein rehta hoon.
+Address: [Flat 302, Green Park Apartments, Sector 21, Noida 201301].
+Ghar ka pata [12/4, Lajpat Nagar, Delhi] likh lijiye.
+Main [Sector 15] se aayi hoon.
+[Karol Bagh] wale doctor ko dikhaya tha.
+Hum [Patna] ke rehne wale hain.
+Shaadi [Udaipur] mein thi, wahan khana khaya.
+[Civil Lines] mein flat hai mera.
+""".strip().splitlines()
+
 ORDINARY = """
 Raat mein 101 tak jaata hai. Halki khansi hai aur poore sharir mein dard hai.
 Agar 3 din mein fever nahi utra to CBC aur dengue test karwa lena.
@@ -114,6 +133,13 @@ Bachche ko teeka lagwana hai. Doodh theek se pee raha hai.
 Hello, how can I help you this morning? I have had diarrhoea for three days.
 Any pain in your tummy? Yes, mainly on the left side, doctor.
 Take one tablet twice a day after food, and drink plenty of water.
+Road accident mein ghutne mein chot lagi thi. Gali mein gir gaya tha.
+Mujhe pata nahi, kab se hai. Pata chala ki sugar hai.
+Bete ko hospital le gaya tha, phir ghar gaya.
+Urine culture mein colony count ek lakh hai. Platelets 150000 hain.
+Park mein roz walk karta hoon. Room number 5 mein jaiye, bed number 12 hai.
+Mandi se sabzi laata hoon. Uska surat peela pad gaya tha.
+Sector ke log dawai nahi lete. Phase 2 mein chemotherapy hogi.
 """.strip().splitlines()
 
 ORDINARY_HINDI = """
@@ -134,15 +160,14 @@ def check_names(lines, analyzer):
     """(names masked, names in all, the ones missed, other words hidden). A name counts as masked only if no part of it is left."""
     total, missed, extra = 0, [], []
     for line in lines:
-        [name] = re.findall(r"\[(.+?)\]", line)
         plain = romanize(line.replace("[", "").replace("]", ""))
-        name = romanize(name)
+        name = romanize(" ".join(re.findall(r"\[(.+?)\]", line)))
         redactor = redaction.Redactor(analyzer)
         masked = redactor.redact(plain)
         total += 1
-        if any(re.search(rf"\b{re.escape(part)}\b", masked) for part in name.split()):
+        if any(re.search(rf"\b{re.escape(part)}\b", masked) for part in re.findall(r"\w+", name)):
             missed.append(name)
-        extra += [w for value in redactor.mapping.values() for w in re.findall(r"\w+", value) if w.lower() not in name.lower().split()]
+        extra += [w for value in redactor.mapping.values() for w in re.findall(r"\w+", value) if w.lower() not in re.findall(r"\w+", name.lower())]
     return total - len(missed), total, missed, extra
 
 
@@ -159,7 +184,8 @@ def check_ordinary(lines, analyzer):
 def run(analyzer):
     lower = [line.lower() for line in NAMED]
     names = {"As written": check_names(NAMED, analyzer), "Lower case": check_names(lower, analyzer),
-             "Hindi letters": check_names(NAMED_HINDI, analyzer)}
+             "Hindi letters": check_names(NAMED_HINDI, analyzer), "Places as written": check_names(PLACES, analyzer),
+             "Places in lower case": check_names([line.lower() for line in PLACES], analyzer)}
     hidden = {"As written": check_ordinary(ORDINARY, analyzer), "Lower case": check_ordinary([x.lower() for x in ORDINARY], analyzer),
               "Hindi letters": check_ordinary(ORDINARY_HINDI, analyzer)}
     return names, hidden

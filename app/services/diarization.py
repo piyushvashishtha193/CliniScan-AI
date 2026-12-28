@@ -33,10 +33,17 @@ def load_pipeline(device=DIARIZATION_DEVICE):
     from pyannote.audio import Pipeline
 
     with log_latency("diarization_load"):
-        try:
-            pipeline = Pipeline.from_pretrained(MODEL_ID, token=HUGGINGFACE_TOKEN)
-        except Exception as e:
-            raise RuntimeError(_access_hint(e)) from e
+        pipeline, folder = None, _local_copy()
+        if folder:
+            try:
+                pipeline = Pipeline.from_pretrained(folder)
+            except Exception:
+                logger.warning("The downloaded speaker model is incomplete, downloading it again.")
+        if pipeline is None:
+            try:
+                pipeline = Pipeline.from_pretrained(MODEL_ID, token=HUGGINGFACE_TOKEN)
+            except Exception as e:
+                raise RuntimeError(_access_hint(e)) from e
     if pipeline is None:
         # from_pretrained returns None (instead of raising) when the model is gated
         raise RuntimeError(
@@ -47,6 +54,16 @@ def load_pipeline(device=DIARIZATION_DEVICE):
     if device == "cuda" and torch.cuda.is_available():
         pipeline.to(torch.device("cuda"))
     return pipeline
+
+
+def _local_copy():
+    """The model's folder if it was downloaded before. pyannote would otherwise ask huggingface.co for updates at every start."""
+    from huggingface_hub import snapshot_download
+
+    try:
+        return snapshot_download(MODEL_ID, local_files_only=True)
+    except Exception:
+        return None
 
 
 def _set_step(pipeline, step):

@@ -65,6 +65,21 @@ def _gemini(prompt, json_mode, schema, model):
     return response.text
 
 
+OLLAMA_MAX_ANSWER = 1800  # tokens
+OLLAMA_MAX_CONTEXT = 16384  # tokens; what a 3B model and its context take in 4 GB
+
+
+def _context_for(prompt):
+    """
+    How many tokens Ollama should make room for: the prompt and the answer. Its own default is 4096, and it drops the
+    start of anything longer without saying so, which for a 10 minute visit is half the conversation.
+    """
+    needed = len(prompt) / 2.5 + 2000  # English and Hinglish have about 3 characters per token
+    if needed > OLLAMA_MAX_CONTEXT:
+        raise RuntimeError("This conversation is too long for the local model. Use Cloud, masked, for it.")
+    return next(size for size in (4096, 8192, 12288, OLLAMA_MAX_CONTEXT) if size >= needed)
+
+
 def _ollama(prompt, json_mode, schema, model):
     import httpx
 
@@ -72,7 +87,8 @@ def _ollama(prompt, json_mode, schema, model):
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
-        "options": {"temperature": 0},
+        # A small model can repeat itself without end; no answer in this app is longer than about 1000 tokens
+        "options": {"temperature": 0, "num_ctx": _context_for(prompt), "num_predict": OLLAMA_MAX_ANSWER},
     }
     if schema is not None:
         body["format"] = schema.model_json_schema()  # Ollama constrains output to this schema

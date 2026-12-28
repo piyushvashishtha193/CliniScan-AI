@@ -130,6 +130,11 @@ warnings = safety.note_conflicts(c["soap"], patient) if c["soap"] else []
 if warnings and not st.session_state.get(f"check-{c['id']}"):
     st.error("**Allergy check.**  \n" + "  \n".join(shared.md(w) for w in warnings), icon=":material/warning:")
 
+if c["soap"] and c["llm_provider"] == "ollama" and not c["reviewed"]:
+    st.warning("**Written by the small local model.** It makes mistakes much more often than the cloud model: it can add symptoms, "
+               "diagnoses and medicines that nobody mentioned. Compare every line with the conversation before you approve.",
+               icon=":material/warning:")
+
 # ---------- Conversation next to the note ----------
 left, right = st.columns([5, 7], gap="medium")
 with left, shared.card("transcript"):

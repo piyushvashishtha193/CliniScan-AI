@@ -57,6 +57,13 @@ def test_pages_with_something_open(visit):
     assert "Conversation" in page_text(open_page("review", review_id=cid))
 
 
+def test_a_note_from_the_local_model_carries_a_warning(visit):
+    patient, cid = visit
+    assert "small local model" not in " ".join(w.value for w in open_page("review", review_id=cid).warning)
+    local = repository.save_consultation(patient, make_result(), language="hi", llm_provider="ollama")
+    assert "small local model" in " ".join(w.value for w in open_page("review", review_id=local).warning)
+
+
 def test_pages_with_nothing_open(visit):
     assert "Asha Verma" in page_text(open_page("patients"))
     assert "Asha Verma" in page_text(open_page("review"))

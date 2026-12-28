@@ -10,7 +10,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 
-from app.services.indian_names import EVERYDAY, is_name, sound
+from app.services.indian_names import EVERYDAY, is_city, is_name, sound
 from app.services.romanize import ENGLISH
 
 logger = logging.getLogger(__name__)
@@ -71,11 +71,15 @@ HINGLISH_WORDS = {
     "umar", "bachpan", "bachcha", "bachchi", "bachche", "mata", "pita", "maa", "didi", "bhaiya", "bhai", "behen", "bahen", "aunty",
     "uncle", "dada", "dadi", "nana", "nani", "baba", "beta", "beti", "bete", "bahu", "saas", "sasur", "husband", "wife", "pati",
     "patni", "papa", "mummy", "father", "mother", "brother", "sister", "sistar", "nurse", "nars", "mariz", "mareez", "rogi", "padosi", "log", "logon", "saab", "saheb",
+    # places that aren't anyone's address
+    "gaon", "shahar", "shehar", "wahan", "vahan", "yahan", "hospital", "aspataal", "aspatal", "clinic", "office", "daftar", "school",
+    "college", "village", "city", "bus", "train", "gaadi", "gadi", "market", "bazaar", "bazar", "mandi", "dukaan", "dukan", "park",
+    "road", "gali", "sadak", "room", "ward", "bed", "accident", "factory", "khet", "videsh", "emergency", "lab", "paas", "saath",
     # verbs
-    "bola", "boli", "bole", "bolo", "bolte", "kehte", "kehta", "kehti", "diya", "diye", "di", "likha", "likhi", "likho", "dikhaya",
+    "laata", "laati", "laate", "lata", "bola", "boli", "bole", "bolo", "bolte", "kehte", "kehta", "kehti", "diya", "diye", "di", "likha", "likhi", "likho", "dikhaya",
     "dikhao", "dikhana", "mila", "mile", "mili", "gaye", "liya", "liye", "li", "karta", "karti", "karte", "karna", "karke", "kiya",
     "hota", "hoti", "hote", "hua", "hui", "hue", "jaata", "jaati", "jaate", "aata", "aati", "aate", "rehta", "rehti", "chalo", "suno",
-    "aao", "jaldi", "dobara", "iska", "iski", "iske", "uska", "uski", "uske", "inka", "inki", "inke", "unka", "unki", "unke",
+    "aao", "jaldi", "dobara", "mail", "email", "iska", "iski", "iske", "uska", "uski", "uske", "inka", "inki", "inke", "unka", "unki", "unke",
     "apna", "apni", "apne", "hamara", "hamari", "hamare", "isko", "usko", "inko", "unko", "sabko", "sab",
 }
 
@@ -137,6 +141,7 @@ INDIAN_PATTERNS = [
     ("AADHAAR", re.compile(r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b")),
     ("ABHA", re.compile(r"\b\d{2}-\d{4}-\d{4}-\d{4}\b")),
     ("PHONE", re.compile(r"(?<!\d)(?:\+91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)")),
+    ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     ("PAN", re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")),
     # Hospital IDs: the keyword must be a whole word and the value must contain a digit,
     # so "regular" or "OPD mein" are left alone.
@@ -187,6 +192,26 @@ INDIAN_PATTERNS = [
         re.IGNORECASE,
     )),
 ]
+
+
+# ---------- Where someone lives ----------
+_NUMBER = r"\d+[a-z]?(?:\s?[/-]\s?(?:\d+[a-z]?|[a-z]|bi|si|di)\b)?"
+PLACE_PATTERNS = [re.compile(p, re.IGNORECASE) for p in (
+    rf"\b(?:house|haaus|makan|makaan|ghar|flat|flait|phlait|phlat|plot|plaat|gali|h\.?)\s*(?:number|nambar|nammar|no)\b\.?\s*[:#-]?\s*{_NUMBER}",
+    rf"\b(?:flat|flait|phlait|phlat|plot|plaat|house|makan|makaan)\s+{_NUMBER}\b",
+    r"\bse[ck]t[oa]r\s*-?\s*\d+[a-z]?\b",
+    r"\bblo(?:c)?k\s+(?:[a-z]|bi|si|di)\b",
+    r"\b(?:civil|sivil|police|model|modal)\s+(?:lines|laains|town|taaun)\b",
+    # one word: "Vijaynagar", "Patparganj", "Fatehgarh"
+    r"\b(?!bharpur)[a-z]{3,}(?:nagar|ganj|gunj|garh|abad|aabaad|pur|puram|patnam|gaanv|gaon|puri)\b",
+)]
+# "Malviya Nagar", "Green Park Apartments", by sound: the word before it has to be one that isn't an everyday word
+# ("kal road accident hua" is no address).
+LOCALITY = {sound(w) for w in """nagar vihar enclave enklev inklev puram mohalla muhalla colony koloni kaloni apartment apartments apartment residency layout ganj
+    marg society sosayti sosaiti road rod gali chowk chauk bagh park garden gardan street strit lane bazaar extension cantt kunj niketan town taaun""".split()}
+# "Kota se aaya hoon", "Rewa mein rehte hain": any word that isn't an everyday word
+COMES_FROM = re.compile(r"\b(?P<value>[a-z]{4,})\s+(?:se\s+(?:hoon|hain|hai|aay?[aie]\b|aa\s+rah[aie]|aay?[aie]?\s+h)|(?:mein|me)\s+reh?[at][ah]?t?[aie]\b"
+                        r"|k[aei]\s+reh?ne\s+(?:wal|vaal|vaal))", re.IGNORECASE)
 
 
 @dataclass
@@ -254,6 +279,8 @@ class Redactor:
                 if trimmed:
                     spans.append((*trimmed, "PERSON"))
 
+        places = _places(text)
+
         if self.analyzer is not None:
             try:
                 results = self.analyzer.analyze(text=text, language="en", entities=list(PRESIDIO_ENTITIES))
@@ -270,7 +297,10 @@ class Redactor:
                 trimmed = _trim_name_span(text, r.start, r.end)
                 if trimmed:
                     spans.append((*trimmed, kind))
-        return spans
+        # "Salem Qureshi" is a person, although Salem is a city
+        places = [p for p in places if not any(s[2] == "PERSON" and s[0] <= p[0] and p[1] <= s[1] and s[1] - s[0] > p[1] - p[0] for s in spans)]
+        # "Gandhi Nagar" is a place: as a person's name it would also hide "Nagar" everywhere else
+        return places + [s for s in spans if s[2] not in ("PERSON", "PLACE") or not any(s[0] < e and b < s[1] for b, e, _ in places)]
 
     def redact_many(self, texts):
         """
@@ -312,6 +342,9 @@ class Redactor:
         return self.redact_many([text])[0]
 
     def _substitute(self, text, spans):
+        # An email or a number is one whole: a name inside it, or running into it, must not break it up.
+        whole = [s for s in spans if s[2] not in ("PERSON", "PLACE")]
+        spans = whole + [s for s in spans if s[2] in ("PERSON", "PLACE") and not any(s[0] < w[1] and w[0] < s[1] for w in whole)]
         # Longest span wins; on a tie prefer the one carrying a full name ("Sunita" -> "Sunita Verma").
         spans = sorted(spans, key=lambda s: (s[0], -(s[1] - s[0]), len(s) == 3))
         kept = []
@@ -410,6 +443,44 @@ def _listed_names(text):
                 start = words[first - 1].start()
         spans.append((start, end, "PERSON"))
     return spans
+
+
+def _places(text):
+    """Spans of cities, streets, house numbers and the like, in any case."""
+    def everyday(word):
+        return len(word) < 3 or sound(word) in NOT_A_NAME_SOUNDS
+
+    words = list(re.finditer(r"[A-Za-z]+", text))
+    found = [m.span() for p in PLACE_PATTERNS for m in p.finditer(text)]
+    found += [m.span() for m in words if is_city(m.group()) and not everyday(m.group())]
+    found += [m.span("value") for m in COMES_FROM.finditer(text) if not everyday(m.group("value"))]
+    for i, m in enumerate(words):
+        if sound(m.group()) not in LOCALITY or re.match(r"\s+(?:count|forming)", text[m.end():]):
+            continue
+        start, k = m.start(), i - 1  # take in the words before it: "green park" + "apartments"
+        while k >= 0 and i - k <= 3 and re.fullmatch(r"\.? ", text[words[k].end():start]) and (
+                not everyday(words[k].group()) or sound(words[k].group()) in LOCALITY or re.fullmatch(r"[a-z]{1,2}", words[k].group(), re.IGNORECASE)
+                and text[words[k].end()] == "."):
+            start, k = words[k].start(), k - 1
+        if start < m.start() and not all(sound(w.group()) in LOCALITY for w in words[k + 1:i]):
+            found.append((start, m.end()))
+    if not found:
+        return []
+    # "24, Shanti Nagar" and "Noida 201301": the number belongs to the address
+    grown = []
+    for start, end in found:
+        if number := re.search(rf"(?<![\w.]){_NUMBER},?\s+$", text[:start], re.IGNORECASE):
+            start = number.start()
+        if pin := re.match(r"[\s,-]*[1-9]\d{5}(?!\d)", text[end:]):
+            end += pin.end()
+        grown.append((start, end))
+    merged = []
+    for start, end in sorted(grown):  # what lies side by side is one address
+        if merged and re.fullmatch(r"[\s,]*", text[merged[-1][1]:start] if start > merged[-1][1] else ""):
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return [(start, end, "PLACE") for start, end in merged]
 
 
 def _trim_lower_name(text, start, end, not_names=frozenset(STOPWORDS | NOT_NAMES), key=str.lower):

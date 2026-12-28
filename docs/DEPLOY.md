@@ -103,5 +103,8 @@ docker build -t cliniscan .
 docker run --rm -p 8501:8501 -p 8000:8000 --env-file .env cliniscan
 ```
 
-This needs a server with several GB of memory. Set an `API_KEY` before exposing the API. The Docker image has not been
-built and tested yet.
+This needs a server with several GB of memory. Set an `API_KEY` before exposing the API. The first recording takes longer, because
+the speech models are downloaded then; add `-v cliniscan-data:/app/data` to keep them and the database.
+
+GitHub builds the image after every change to the app, and then uses it: it transcribes the demo recording, reads the sample scan, masks
+a sentence, makes a PDF, and checks that the API and the web app answer ([docker.yml](../.github/workflows/docker.yml)).

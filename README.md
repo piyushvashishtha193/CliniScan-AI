@@ -12,7 +12,7 @@ Doctors in Indian OPDs see dozens of patients a day, and most consultations swit
 - simple **instructions for the patient** in Hinglish or English
 - answers to questions about the patient's **lab reports** (PDF, scan or phone photo), with the source page
 
-Patient identifiers are masked before any text reaches an LLM, and there is a fully local mode where nothing leaves the machine.
+Names, phone numbers, IDs and addresses are masked before any text reaches a cloud LLM. There is also a fully local mode: once the models are downloaded, the app contacts nothing but your own computer.
 Prescribed medicines are checked against the patient's known allergies (e.g. a penicillin allergy and Augmentin), and the doctor has to confirm before approving a note with a clash.
 
 > Portfolio project, not a medical device. All output is a draft for clinician review. Only mock and public data is used.
@@ -128,6 +128,7 @@ app/
   schemas/     Pydantic models (SOAP note, API)
 ui/            Streamlit app: home, new consultation, review, patients
 eval/          evaluation scripts
+docker/        start script and a test that uses the finished image
 tests/         unit tests and a check that every page opens (fake models, run in CI)
 docs/          architecture, evaluation, deploy guide
 samples/       demo recording and its transcript, made-up lab reports
@@ -138,8 +139,8 @@ The UI and the API both call `app/services/pipeline.py`, so they always run the 
 ## Limitations
 
 - Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
-- Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into). Unusual names can slip through; the selected patient's own name is always hidden. Check it with `python -m eval.masking_eval`.
-- The local 3B model writes noticeably weaker notes than Gemini.
+- Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into). Of 90 unseen cities and addresses in Hindi, it hid 68 completely. Unusual names and places can slip through; the selected patient's own name is always hidden. Check it with `python -m eval.masking_eval`.
+- The local mode is private, but its 3B model is not good enough for real notes: about 1 in 4 facts was wrong (31 of 131, against 3 of 156 with Gemini), including doses nobody had said. In one test it prescribed penicillin to a patient who had just said she was allergic to it. The app marks these notes with a warning, and looks for drug allergies in the conversation by rules, without an LLM.
 - Background jobs run in a single worker thread inside the API process. In the Streamlit app, processing runs in the page, so leaving the page mid-way stops it.
 - The allergy check covers common drug groups and brands only; it is a safety net, not an interaction database.
 - No user accounts: one clinic, one doctor. In demo mode every visitor gets a separate copy with made-up patients, gone when they refresh.

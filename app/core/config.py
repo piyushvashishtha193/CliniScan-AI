@@ -5,6 +5,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# pyannote reports the length of every recording to its makers unless this is off (it must be set before pyannote is imported)
+os.environ["PYANNOTE_METRICS_ENABLED"] = "false"
+# Presidio's email check would download a list of internet domains; the list that comes with the package is enough
+os.environ.setdefault("TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS", "")
+
 HUGGINGFACE_TOKEN = os.getenv("HUGGINGFACE_TOKEN")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")

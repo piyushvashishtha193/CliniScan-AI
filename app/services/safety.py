@@ -100,6 +100,50 @@ def conflicts(allergies, medications):
     return warnings
 
 
+ALLERGY_TALK = re.compile(r"\b(?:allerg|alarj|elarj|aalarj)", re.IGNORECASE)
+NOT_ALLERGIC = re.compile(r"\b(?:no|not|none|nope|never|nahi|nahin|nai|isn't|don't|without)\b", re.IGNORECASE)
+
+
+def _drug_words(text):
+    """The words of a text that name a drug group: [(word, group)]."""
+    found = []
+    for word in re.findall(r"[a-z]{3,}", text.lower()):
+        group = next((g for stem, g in ALLERGY_WORDS.items() if word.startswith(stem)), None) or \
+            next((g for g, names in GROUPS.items() if word in names), None)
+        if group:
+            found.append((word, group))
+    return found
+
+
+def heard_allergies(lines):
+    """
+    Drug allergies said in the conversation, found by rules and not by the LLM: {group: word}.
+    lines: the texts in order. "Penicillin se allergy hai", or a question about allergies and a reply that names a drug.
+    """
+    heard = {}
+    for i, line in enumerate(lines):
+        if not ALLERGY_TALK.search(line):
+            continue
+        for clause in re.split(r"[.?!]", line):  # said in one sentence
+            if ALLERGY_TALK.search(clause) and not NOT_ALLERGIC.search(clause):
+                heard.update({group: word for word, group in _drug_words(clause) if group not in heard})
+        for reply in lines[i + 1:i + 3]:  # said in the reply: "Haan, penicillin se"
+            if re.match(r"\W*(?:\w+\W+)?" + NOT_ALLERGIC.pattern, reply, re.IGNORECASE):
+                break
+            heard.update({group: word for word, group in _drug_words(reply) if group not in heard})
+    return heard
+
+
+def add_heard_allergies(note, lines):
+    """
+    Put an allergy into the draft note that was said but that the LLM left out, so the doctor sees it and the check below can
+    warn. A small local model once left out a penicillin allergy and prescribed penicillin.
+    """
+    known = {_group_of(a) for a in note.subjective.allergies}
+    note.subjective.allergies += [word.capitalize() for group, word in heard_allergies(lines).items() if group not in known]
+    return note
+
+
 def note_conflicts(note, patient):
     """Conflicts between a note's prescribed medicines and every allergy known (record + this visit)."""
     allergies = allergy_list(patient.get("allergies") or "", note["subjective"]["allergies"])

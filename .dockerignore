@@ -4,7 +4,10 @@ venv/
 data/
 **/__pycache__/
 .pytest_cache/
-.env
+.env*
+private/
+.claude/
+.streamlit/secrets.toml
 *.wav
 *.mp3
 *.m4a

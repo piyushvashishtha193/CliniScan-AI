@@ -52,6 +52,15 @@ def test_ollama_request(monkeypatch):
     assert sent["url"].endswith("/api/chat")
     assert sent["body"]["format"]["title"] == "SOAPNote"
     assert sent["body"]["options"]["temperature"] == 0
+    assert sent["body"]["options"]["num_predict"] == llm.OLLAMA_MAX_ANSWER  # it can repeat itself without end
+
+
+def test_ollama_gets_room_for_the_whole_conversation():
+    """Regression: Ollama's default of 4096 tokens silently cuts off the start of a 10 minute visit."""
+    assert llm._context_for("x" * 1000) == 4096
+    assert llm._context_for("x" * 16000) >= 16000 / 3 + llm.OLLAMA_MAX_ANSWER
+    with pytest.raises(RuntimeError, match="too long for the local model"):
+        llm._context_for("x" * 60000)
 
 
 class Overloaded(Exception):

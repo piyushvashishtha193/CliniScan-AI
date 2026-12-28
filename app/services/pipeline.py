@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from app.services import alignment, diarization, notes, redaction, roles, transcription
+from app.services import alignment, diarization, notes, redaction, roles, safety, transcription
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ def generate_note(result, provider=None):
     """Write the SOAP note from the redacted transcript, then restore real values locally."""
     try:
         note = notes.generate_soap_note(result.labelled_text(redacted=True), provider=provider)
-        result.note = note.restore(result.redaction)
+        result.note = safety.add_heard_allergies(note.restore(result.redaction), [u.text for u in result.utterances])
         result.note_error = None
     except Exception as e:
         logger.exception("SOAP note generation failed.")
@@ -146,7 +146,8 @@ def note_from_saved(utterances, patient_name="", analyzer=None, provider=None):
     redactor = redaction.Redactor(analyzer, known_names=[patient_name] if patient_name else [])
     texts = redactor.redact_many([u["text"] for u in utterances])
     dialogue = "\n".join(f"{u['speaker']}: {t}" for u, t in zip(utterances, texts, strict=True))
-    return notes.generate_soap_note(dialogue, provider=provider).restore(redactor.result(""))
+    note = notes.generate_soap_note(dialogue, provider=provider).restore(redactor.result(""))
+    return safety.add_heard_allergies(note, [u["text"] for u in utterances])
 
 
 def names_in(utterances, patient_name="", analyzer=None):

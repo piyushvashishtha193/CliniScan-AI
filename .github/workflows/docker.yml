@@ -1,0 +1,32 @@
+name: Docker
+
+# Builds the image and uses it once. Only when something that ends up in the image has changed: it takes several minutes.
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, .dockerignore, "docker/**", requirements.txt, "app/**", "ui/**", ".github/workflows/docker.yml"]
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: docker build -t cliniscan .
+      - name: No private files in the image
+        run: |
+          docker run --rm cliniscan sh -c "ls -A . .streamlit"
+          docker run --rm cliniscan sh -c "test ! -e .env && test ! -e private && test ! -e .streamlit/secrets.toml"
+      - name: Transcribe, read a scan, mask, search, make a PDF
+        run: docker run --rm -i -e WHISPER_MODEL_SIZE=base cliniscan python - < docker/smoke_test.py
+      - name: The API and the web app answer
+        run: |
+          docker run -d --name app -p 8000:8000 -p 8501:8501 cliniscan
+          for i in $(seq 1 60); do
+            if curl -sf localhost:8000/health && curl -sf localhost:8501/_stcore/health; then echo; exit 0; fi
+            sleep 2
+          done
+          docker logs app
+          exit 1

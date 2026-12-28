@@ -109,6 +109,20 @@ On the 20 others the mistake didn't happen before either, so there the change ma
 being too strict. The first attempt at this fix doubled two doses ("two tablets a day" became "2 tablets, twice a day"), so the prompt now
 says what a dose is, and every dose in the 30 notes was compared with the doctor's words.
 
+## Local model (28 Dec 2026)
+
+The same 10 PriMock57 consultations, with the notes written by Ollama `qwen2.5:3b` and judged in the same way.
+
+| | Gemini | Local, `qwen2.5:3b` |
+|---|---|---|
+| Wrong facts | 3 of 156 | 31 of 131 |
+| Faithfulness, mean per note | 98.2% | 74.7% |
+| Key points | 90.7% | 81.0% |
+| Seconds per note | about 2-5 | 43 (GTX 1650) |
+
+Typical mistakes are doses and times nobody said ("1 tablet, twice a day") and the patient's own remedies as advice. A few of the 31 are
+the judge counting an empty field. This is a very small model; a bigger one doesn't fit the 4 GB GPU next to Whisper.
+
 ## Speaker labels: the faster setting (28 Dec 2026)
 
 pyannote moves its 10 second window on by 10% each time; the app uses 20% (`DIARIZATION_STEP=0.2`), which is half the work.

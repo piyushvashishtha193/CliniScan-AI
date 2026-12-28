@@ -78,9 +78,13 @@ def _add_windows_cuda_paths():
 def load_model(model_size=WHISPER_MODEL_SIZE, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE_TYPE):
     """Load Whisper on the GPU, falling back to CPU if CUDA isn't usable."""
     _add_windows_cuda_paths()
-    from faster_whisper import WhisperModel
+    from faster_whisper import WhisperModel, download_model
 
     with log_latency("whisper_load"):
+        try:
+            model_size = download_model(model_size, local_files_only=True)  # the folder on this computer, without asking online
+        except Exception:
+            pass  # not downloaded yet, or already a folder: WhisperModel handles both
         if device == "cuda":
             try:
                 return WhisperModel(model_size, device="cuda", compute_type=compute_type)

@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # CPU builds of torch first, so pyannote doesn't pull the multi-GB CUDA wheels
-RUN pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+RUN pip install torch==2.12.1 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements.txt .
 RUN pip install -r requirements.txt
@@ -25,7 +25,7 @@ COPY samples ./samples
 COPY docker/start.sh ./start.sh
 RUN chmod +x start.sh && mkdir -p data
 
-# Non-root user (Hugging Face Spaces runs containers as uid 1000)
+# Not as root
 RUN useradd -m -u 1000 app && chown -R app /app
 USER app
 

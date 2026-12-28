@@ -1,5 +1,5 @@
 """
-Common Indian names, for masking names that spaCy's English model misses: most of them in Hinglish, and nearly all in
+Common Indian names and cities, for masking names that spaCy's English model misses: most of them in Hinglish, and nearly all in
 lower-case text (Whisper's Devanagari output has no capital letters after conversion).
 
 Names are compared by sound, so "Pooja" also finds "puja" and "raajesh" finds "Rajesh". A name that isn't listed can still
@@ -125,6 +125,35 @@ widisha yogi yuvraj zehaan
 """.split()
 
 
+# Cities and towns. Left out because they are also ordinary words: Gaya ("ghar gaya"), Puri, Surat, Kota, Mandi, Guna, Pali, Sagar.
+# "Kota se aaya hoon" is still caught by its phrase.
+CITIES = """
+andheri bandra barodra bhuvaneshvar bhuvneshvar borivali dwarka hajaribag hajaribagh madgaon madgaanv noeda panchakula raachi ranchi rohini saket
+ahamdabad bengluru bangalaur bangalor kochchi dilli guvahati gvaliyar haidrabad haidarabad ilahabad indaur jaypur kalkatta koyambatur koyambattur lakhnau
+ludhiyana maisur mangalaur mangalur mujaffarnagar mujaffarpur raypur shilang shrinagar thiruvnantpuram tiruvanantapuram tiruvnantapuram trivendram
+udaypur vadodra varansi vishakhapattanam vishakhapatnam gangatok panjim navi
+agartala agra ahmedabad ahmadabad aizawl ajmer akola aligarh allahabad alwar amravati ambala amritsar asansol aurangabad ayodhya azamgarh
+badaun bagalkot bahraich balasore ballia bangalore bengaluru baran bardhaman bareilly bareli barmer baroda bathinda begusarai belagavi
+belgaum bellary bhagalpur bharatpur bharuch bhavnagar bhilai bhilwara bhimavaram bhiwandi bhiwani bhopal bhubaneswar bhuj bijapur bijnor
+bikaner bilaspur bokaro bulandshahr bundi burhanpur calicut chandigarh chandrapur chennai chhapra chhindwara chittorgarh chittoor churu
+coimbatore cuttack darbhanga darjeeling davangere dehradun delhi deoghar deoria dewas dhanbad dharamshala dharmashala dhule dibrugarh
+dimapur dindigul dungarpur durgapur ernakulam erode etawah faizabad faridabad faridkot farrukhabad fatehpur firozabad firozpur gandhidham
+gandhinagar gangtok ghaziabad ghazipur giridih gonda gorakhpur gulbarga guntur gurdaspur gurgaon gurugram guwahati gwalior haldwani hapur
+hardoi haridwar hazaribagh hisar hoshiarpur hospet hosur howrah hubli hyderabad imphal indore itanagar jabalpur jagdalpur jaipur jaisalmer
+jalandhar jalaun jalgaon jalna jamnagar jammu jamshedpur jaunpur jhalawar jhansi jhunjhunu jodhpur jorhat junagadh kakinada kalaburagi
+kannur kanpur kanyakumari kapurthala karaikudi karimnagar karnal karur kasganj katihar katni khammam khandwa kharagpur kochi kohima kolhapur
+kolkata kollam koraput korba kottayam kozhikode kurnool kurukshetra latur leh lucknow ludhiana madurai mahbubnagar malappuram malda
+mangalore mangaluru mathura meerut mehsana mirzapur moradabad motihari mumbai munger muzaffarnagar muzaffarpur mysore mysuru nadiad
+nagercoil nagpur nainital nalgonda nanded nashik nasik navsari nellore nizamabad noida ooty osmanabad palakkad palanpur panchkula panipat
+panaji pathankot patiala patna pithoragarh pondicherry porbandar prayagraj puducherry pune raebareli raichur raigarh raipur rajahmundry
+rajkot rajsamand rameshwaram rampur ranchi ratlam ratnagiri rishikesh rohtak roorkee rourkela saharanpur salem samastipur sambalpur sangli
+sangrur satara satna shillong shimla shimoga sholapur sikar silchar siliguri sirsa sitapur siwan solapur sonipat srinagar sultanpur tezpur
+thane thanjavur thiruvananthapuram thoothukudi thrissur tiruchirappalli tirunelveli tirupati tiruppur tonk trichy trivandrum tumkur
+tuticorin udaipur udupi ujjain unnao vadodara valsad vapi varanasi banaras vellore vidisha vijayawada visakhapatnam vizag warangal wardha
+yamunanagar yavatmal
+""".split()
+
+
 def sound(word):
     """One key for spellings of the same name: Pooja/puja, Rajesh/raajesh, Verma stays apart from Varma (both are listed)."""
     word = word.lower()
@@ -151,3 +180,10 @@ def is_name(word):
         return False
     key = sound(word)
     return key in SOUNDS or _without_a(key) in LONG_SOUNDS
+
+
+CITY_SOUNDS = {sound(city) for city in CITIES}
+
+
+def is_city(word):
+    return sound(word) in CITY_SOUNDS
