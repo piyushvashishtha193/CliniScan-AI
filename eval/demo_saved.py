@@ -2,11 +2,12 @@
 Save real AI results for the public demo, shown when the AI is busy (app/services/saved.py):
 
     python -m eval.demo_saved                  (everything)
-    python -m eval.demo_saved "Sunita Verma"   (only this visit; or the file name of a report)
+    python -m eval.demo_saved "Sunita Verma"   (only this visit; or "Sunita's draft", or the file name of a report)
 
-For each of the three demo visits: speakers, note, "Where it was said" and the instructions in both languages. For each of the three
-sample reports: the answers to the example questions of the Lab reports page. About 30 calls of Gemini. Nothing is written if one of
-them fails. Read the file before you commit it: visitors will see it.
+For each of the three demo visits: speakers, note, "Where it was said" and the instructions in both languages. The last two also for
+Sunita's draft that is in the demo from the start. For each of the three sample reports: the answers to the example questions of the
+Lab reports page. About 30 calls of Gemini. Nothing is written if one of them fails. Read the file before you commit it: visitors
+will see it.
 
 Run it again after a change to a prompt, a demo transcript or a sample report.
 """
@@ -20,11 +21,13 @@ from pathlib import Path
 
 from app.api.models import models
 from app.core import config
-from app.db import database, repository
+from app.db import database, demo, repository
+from app.schemas.soap import SOAPNote
 from app.services import llm, notes, pipeline, rag, saved, sources
 
 SAMPLES = Path("samples")
 VISITS = {"demo_hinglish.json": "Sunita Verma", "demo_ramesh.json": "Ramesh Gupta", "demo_transcript.json": "Aarav Mehta"}
+DRAFTS = {"Sunita's draft": ("Sunita Verma", demo.THROAT)}
 REPORTS = {"sample_lab_report.pdf": "Ramesh Gupta", "sample_lab_report_scan.pdf": "Ramesh Sharma", "sample_lab_report_hindi_scan.pdf": "Sunita Verma"}
 QUESTIONS = ["HbA1c kitna hai?", "Is haemoglobin low?", "Vitamin D kitna hai?"]  # EXAMPLES in ui/views/reports.py
 PAUSE = 5  # seconds between two calls: the free limit is 15 a minute
@@ -42,15 +45,20 @@ def visit(transcript, patient):
         raise SystemExit(f"Nothing was saved: the AI is busy ({transcript}: {result.note_error or 'speakers'}).")
     said = [{"speaker": u.speaker, "text": u.text} for u in result.utterances]
     _, heard, *_ = pipeline.load_transcript(SAMPLES / transcript)
-    note, names = result.note.model_dump(), pipeline.names_in(said, patient, models.analyzer)
+    return {"transcript": transcript, "speakers": speakers(heard, result.utterances)} | after_the_note(said, result.note.model_dump(), patient)
+
+
+def after_the_note(said, note, patient):
     return {
-        "transcript": transcript,
         "conversation": saved.fingerprint(said),
-        "speakers": speakers(heard, result.utterances),
         "note": note,
         "sources": ask(sources.find_sources, said, note, patient, models.analyzer),
-        "instructions": instructions(note, names),
+        "instructions": instructions(note, pipeline.names_in(said, patient, models.analyzer)),
     }
+
+
+def draft(patient, ready):
+    return after_the_note([{"speaker": speaker, "text": text} for speaker, text in ready["talk"]], SOAPNote.model_validate(ready["note"]).model_dump(), patient)
 
 
 def instructions(note, names):
@@ -91,6 +99,7 @@ def main():
         old = json.loads(saved.FILE.read_text(encoding="utf-8")) if only else {"models": []}
         result = {"visits": {patient: old["visits"][patient] if only and patient not in only else visit(transcript, patient)
                              for transcript, patient in VISITS.items()},
+                  "drafts": {name: old["drafts"][name] if only and name not in only else draft(*ready) for name, ready in DRAFTS.items()},
                   "reports": {filename: old["reports"][filename] if only and filename not in only else answers(filename, patient)
                               for filename, patient in REPORTS.items()}}
     used = llm.read_trace(10**6)

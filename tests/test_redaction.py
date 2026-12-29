@@ -113,6 +113,14 @@ def test_report_header_without_the_word_name():
     assert Redactor().redact("Pt : Mrs. SUNITA DEVI Sex: F") == "Pt : Mrs. <PERSON_1> Sex: F"
 
 
+def test_the_next_label_is_no_part_of_the_name():
+    for text, taken in (("Patient: Ramesh Gupta Age: 62/M", "Ramesh Gupta Age"), ("Ramesh Gupta Age/Sex: 62/M", "Ramesh Gupta Age/Sex"),
+                        ("Name: Ramesh Gupta Age 62 M", "Ramesh Gupta Age"), ("Ramesh Gupta Date: 12 Nov 2026", "Ramesh Gupta Date")):
+        r = Redactor(FakeAnalyzer(taken))  # spaCy takes the label into the name
+        assert r.redact(text) == text.replace("Ramesh Gupta", "<PERSON_1>") and r.mapping == {"<PERSON_1>": "Ramesh Gupta"}
+    assert Redactor(FakeAnalyzer("Rahul Date")).redact("Rahul Date ko fever hai") == "<PERSON_1> ko fever hai"  # Date is also a surname
+
+
 def test_name_before_ji():
     lines = ["Priya ji, dawai li aapne?", "Theek ji, haan ji.", "Doctor ji, Priya ko bukhar hai."]
     assert Redactor().redact_many(lines) == ["<PERSON_1> ji, dawai li aapne?", lines[1], "Doctor ji, <PERSON_1> ko bukhar hai."]
@@ -121,7 +129,7 @@ def test_name_before_ji():
 def test_phone_numbers_read_out_in_pieces_are_masked():
     ask = "Apna phone number bata dijiye."
     for said in ("98 -65 -432 -1 Shunya.", "98 29 0, 451 27", "nau aath do nau shunya, char paanch ek do saat", "Haan, 98 290 45 127 hai.",
-                 "98290", "नौ आठ दो नौ शून्य चार पाँच एक दो सात"):
+                 "98290", "नौ आठ दो नौ शून्य चार पाँच एक दो सात", "nau aath do nau shunya paach ek do saat teen", "नौ आठ दो नौ शून्य पाच एक दो सात तीन"):
         out = Redactor().redact_many([ask, said, "Theek hai."])
         assert "<PHONE_1>" in out[1], said
         assert not any(c.isdigit() for c in out[1].replace("<PHONE_1>", "")), out[1]

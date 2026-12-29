@@ -82,7 +82,7 @@ To check, write the demo note for Sunita Verma and open **What the AI was sent**
 
 ## Make the saved results again
 
-When Gemini is busy, the demo shows results from `samples/saved_results.json`. After changing a prompt, a demo transcript or a sample report:
+When Gemini is busy, the demo shows results from `samples/saved_results.json`. After changing a prompt, a demo transcript, Sunita's ready-made draft or a sample report:
 
 ```bash
 python -m eval.demo_saved      # about 30 calls of Gemini

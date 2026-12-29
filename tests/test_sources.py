@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from app.services import llm, sources
 
 TALK = [{"speaker": s, "start": i * 5.0, "end": i * 5.0 + 4, "text": t} for i, (s, t) in enumerate([
@@ -44,6 +46,17 @@ def test_an_answer_that_is_only_the_list_is_accepted(monkeypatch):
     assert sources.find_sources(TALK, NOTE)["Fever"] == {"lines": [1], "denied": False}
 
 
+def test_an_answer_with_the_text_of_an_item_is_accepted(monkeypatch):
+    items = [{"item": "Fever", "lines": [2]}, {"item": "<PERSON_1> has fever", "lines": ["2"]}, {"item": "5", "lines": [2]}, {"item": "7. Paracetamol, 650 mg, 3 times a day", "lines": [3]}]
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: json.dumps({"items": items}))
+    found = sources.find_sources(TALK, NOTE, "Sunita Verma")
+    assert {text: source["lines"] for text, source in found.items() if source["lines"]} == {
+        "Fever": [1], "fever": [1], "Sunita Verma has fever.": [1], "2 weeks": [1], "Paracetamol, 650 mg, 3 times a day": [2]}
+    items.append({"item": "Malaria", "lines": [1]})  # isn't in the note: the answer can't be trusted
+    with pytest.raises(llm.AIError):
+        sources.find_sources(TALK, NOTE, "Sunita Verma")
+
+
 def test_numbers_that_were_not_said():
     assert sources.missing_numbers("Paracetamol, 650 mg, 3 times a day", [TALK[2]["text"]]) == []
     assert sources.missing_numbers("Paracetamol, 500 mg, 3 times a day", [TALK[2]["text"]]) == ["500"]
@@ -51,3 +64,4 @@ def test_numbers_that_were_not_said():
     assert sources.missing_numbers("Review in 24-48 hours, 250 mg", ["twenty four to forty eight hours", "two hundred"]) == ["250"]
     assert sources.missing_numbers("A 19-year-old, for 15 days", ["I'm nineteen", "pandrah din se"]) == []
     assert sources.missing_numbers("HbA1c, vitamin B12, 200 mg", ["do sau mg, sugar ka test"]) == []
+    assert sources.missing_numbers("Amlodipine 5mg", ["amlodipine paach le raha tha"]) == []  # as Whisper writes "paanch"

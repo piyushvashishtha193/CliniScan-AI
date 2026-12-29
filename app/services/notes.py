@@ -24,6 +24,9 @@ Rules:
 - Use ONLY information stated in the transcript. Do NOT invent symptoms, findings,
   diagnoses, medications, doses or advice.
 - If something was not discussed, leave that list empty or the field null. Don't write "none" or "not reported".
+- chief_complaint is what this visit is mainly about: the problem that the doctor examines, treats or changes something for today.
+  A problem that has got better is only history: write it last in history_of_present_illness, not in chief_complaint or symptoms.
+  Begin history_of_present_illness with today's problem.
 - Vitals and examination findings go in "objective" only if they were said aloud.
 - A diagnosis goes in "assessment" only if the doctor stated it or clearly implied it.
 - Medicines the patient already took go in subjective.current_medications;
@@ -193,7 +196,7 @@ def plan_items(note):
 
 NUMBER_WORDS = {
     "once": "1", "one": "1", "ek": "1", "od": "1", "twice": "2", "two": "2", "do": "2", "bd": "2", "bid": "2", "thrice": "3", "three": "3",
-    "teen": "3", "tds": "3", "tid": "3", "four": "4", "char": "4", "chaar": "4", "qid": "4", "five": "5", "paanch": "5", "panch": "5",
+    "teen": "3", "tds": "3", "tid": "3", "four": "4", "char": "4", "chaar": "4", "qid": "4", "five": "5", "paanch": "5", "panch": "5", "paach": "5",
     "six": "6", "chhe": "6", "che": "6", "seven": "7", "saat": "7", "eight": "8", "aath": "8", "nine": "9", "nau": "9", "ten": "10", "das": "10",
 }
 DOSE_PATTERN = r"\b\d\s*-\s*\d\s*-\s*\d\b"  # "1-0-1": morning, noon, night

@@ -23,7 +23,9 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
   facts were wrong, and 80.8% of the real doctor's key points were in the note (96.3% on the 10 that were used).
 - The judge that counts them is also Gemini. It was checked against 5 notes that another AI model, not a clinician, had read next to the conversations.
 - When the main Gemini model is busy or its free limit is used up, a backup model writes the note. On three difficult consultations it put prescribed medicines
-  under "Advice" or left them out in 10 of 11 notes. This has not been tested on the main model yet.
+  under "Advice" or left them out in 10 of 11 notes. The main model wrote 32 notes, 23 of them with a medicine in the plan: in 21 it was under
+  "Medicines", in 2 only under "Advice". Both were medicines the patient had at home ("take ibuprofen, up to two tablets").
+- A medicine that the doctor only offers ("we can also add codeine") can end up in the note as prescribed: in 1 of 6 notes of one visit.
 - "Where it was said" gave 6 of 60 lines from other patients' notes a source, most of them because they are true for this patient too. It needs the cloud model: the small
   local one pointed to the wrong sentence for 12 of 20 lines, so it is switched off in local mode.
 
@@ -58,5 +60,5 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 - Its free server is too small for the speech models, so nothing can be recorded there. The demo visits were turned into text on a laptop earlier, and the page says so.
   The two Hinglish visits have computer voices: they show the app, but say nothing about its accuracy.
 - All visitors share one free Gemini key. When Gemini is busy or its limit is used up, the three demo visits and the example questions show a real result that was
-  saved earlier, always with the line "The AI is busy right now, so this is what it wrote for this visit earlier." A visitor's own report, question or changed note
-  has no saved result: the page asks to try again in a few minutes.
+  saved earlier, always with the line "The AI is busy right now, so this is what it wrote for this visit earlier." The same goes for the steps after Sunita's
+  ready-made draft. A visitor's own report, question or changed note has no saved result: the page asks to try again in a few minutes.

@@ -82,41 +82,57 @@ def approve(note):
     st.rerun()
 
 
+def approve_or_warn(note):
+    """Approve, or first show which medicines clash with an allergy."""
+    data = note.model_dump()
+    if safety.note_conflicts(data, patient):
+        st.session_state[f"check-{c['id']}"] = data
+        st.rerun()
+    approve(note)
+
+
 def note_tab():
-    """Drafts open in the editor. Approved notes are read-only until the doctor asks to edit."""
+    """The note to read, with Edit and Approve. The form opens only when the doctor wants to change something."""
     waiting = st.session_state.get(f"check-{c['id']}")
     if waiting:  # the doctor pressed Approve, but a medicine clashes with an allergy
         note = SOAPNote.model_validate(waiting)
         st.error("**Check before approving.**  \n" + "  \n".join(shared.md(w) for w in safety.note_conflicts(waiting, patient)),
                  icon=":material/warning:")
         st.write("Your changes are kept. Go back to change the medicine, or approve if you have decided it is safe.")
-        col1, col2 = st.columns(2)
-        if col1.button("Go back and change", type="primary", width="stretch"):
+        with st.container(key="check-buttons", horizontal=True):  # one below the other where they don't fit
+            back = st.button("Go back and change", type="primary", width="stretch")
+            anyway = st.button("Approve anyway", width="stretch")
+        if back:
             repository.update_note(c["id"], note, reviewed=False)
             st.session_state.pop(f"check-{c['id']}")
+            st.session_state[f"edit-{c['id']}"] = True
             st.session_state[f"version-{c['id']}"] = st.session_state.get(f"version-{c['id']}", 0) + 1
             st.rerun()
-        if col2.button("Approve anyway", width="stretch"):
+        if anyway:
             approve(note)
         return
 
-    if c["reviewed"] and not st.session_state.get(f"edit-{c['id']}"):
-        shared.stamp(c)
-        shared.soap_view(c["soap"])
-        if st.button("Edit note", icon=":material/edit:"):
-            st.session_state[f"edit-{c['id']}"] = True
-            st.rerun()
+    if not st.session_state.get(f"edit-{c['id']}"):
+        if c["reviewed"]:
+            shared.stamp(c)
+        shared.soap_view(c["soap"], patient, draft=not c["reviewed"])
+        with st.container(key="note-buttons" if c["reviewed"] else "draft-bar", horizontal=True):
+            if st.button("Edit note", icon=":material/edit:", width="content" if c["reviewed"] else "stretch"):
+                st.session_state[f"edit-{c['id']}"] = True
+                st.rerun()
+            if not c["reviewed"] and st.button("Approve note", type="primary", icon=":material/check:", width="stretch"):
+                approve_or_warn(SOAPNote.model_validate(c["soap"]))
         return
 
     # The key changes when the stored note changes, so the form never shows old widget values.
     key = f"{c['id']}-{st.session_state.get(f'version-{c["id"]}', 0)}"
-    edited = shared.note_editor(c["soap"], key, "Approve note" if not c["reviewed"] else "Save and approve")
+    edited = shared.note_editor(c["soap"], key, "Save and approve")
     if edited is not None:
-        data = edited.model_dump()
-        if safety.note_conflicts(data, patient):
-            st.session_state[f"check-{c['id']}"] = data
-            st.rerun()
-        approve(edited)
+        approve_or_warn(edited)
+    if st.button("Close without saving", type="tertiary"):
+        st.session_state.pop(f"edit-{c['id']}")
+        st.session_state[f"version-{c['id']}"] = st.session_state.get(f"version-{c['id']}", 0) + 1
+        st.rerun()
 
 
 def sources_tab():
@@ -219,14 +235,19 @@ with col1:
     shared.header(patient["name"], ", ".join(d for d in details if d),
                   f'<div class="tags head-tags">{shared.status_tag(c)}{shared.tags(patient)}</div>',
                   "Print the prescription, or write the instructions for the patient." if c["reviewed"] else
-                  "Check the note against the conversation, correct it, then approve it.")
+                  "Check the note against the conversation, edit it if needed, then approve it.")
 if c["soap"]:
     with col2:
         shared.pdf_buttons(c, patient)
 
 warnings = safety.note_conflicts(c["soap"], patient) if c["soap"] else []
 if warnings and not st.session_state.get(f"check-{c['id']}"):
-    st.error("**Allergy check.**  \n" + "  \n".join(shared.md(w) for w in warnings), icon=":material/warning:")
+    hint = ""
+    if shared.DEMO_MODE and not c["reviewed"] and patient["name"] == "Sunita Verma":
+        hint = "  \nAugmentin is a type of penicillin, so it could harm Sunita. " + (
+            "**Under Plan, change or remove it, then press Save and approve.**" if st.session_state.get(f"edit-{c['id']}") else
+            "**Press Approve note to see what the app does.**")
+    st.error("**Allergy check.**  \n" + "  \n".join(shared.md(w) for w in warnings) + hint, icon=":material/warning:")
 
 if c["soap"] and c["llm_provider"] == "ollama" and not c["reviewed"]:
     st.warning("**Written by the small local model.** It makes mistakes much more often than the cloud model: it can add symptoms, "

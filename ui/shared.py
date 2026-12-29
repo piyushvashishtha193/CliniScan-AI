@@ -169,6 +169,11 @@ def choose_patient(page, title, sub):
             pick = col1.selectbox("Patient", list(patients), index=None, placeholder="Search by name",
                                   format_func=lambda i: ", ".join(x for x in (patients[i]["name"], patient_meta(patients[i])) if x))
             col2.button("Continue", type="primary", disabled=pick is None, width="stretch", on_click=go, args=(page, pick))
+            if pick is None:
+                with st.container(key="recent-names", horizontal=True, vertical_alignment="center"):
+                    write_html('<div class="soft">Recent:</div>')
+                    for i in list(patients)[:4]:
+                        st.button(md(patients[i]["name"]), key=f"recent-{i}", on_click=go, args=(page, i))
         else:
             sheet_title("No patients yet", "Add the first one to start.")
         if st.button("Add a new patient", icon=":material/person_add:", type="tertiary" if patients else "primary"):
@@ -480,10 +485,15 @@ def med_line(m):
     return html.escape(export.med_title(m)), how
 
 
-def soap_view(n):
+def soap_view(n, patient, draft=False):
+    """The note to read. A medicine the patient is allergic to is marked; a draft also says which parts are empty."""
     s, o, a, p = n["subjective"], n["objective"], n["assessment"], n["plan"]
-    meds = "".join(f'<div class="med"><b>{title}</b>{f"<br><span>{how}</span>" if how else ""}</div>'
-                   for title, how in map(med_line, p["medications"]))
+    allergies = safety.allergy_list(patient.get("allergies") or "", s["allergies"])
+    meds = ""
+    for m in p["medications"]:
+        title, how = med_line(m)
+        clash = '<em class="tag allergy">Patient is allergic</em>' if safety.conflicts(allergies, [m]) else ""
+        meds += f'<div class="med"><b>{title}</b>{clash}{f"<br><span>{how}</span>" if how else ""}</div>'
     plan = _facts([("Investigations", p["investigations"]), ("Advice", p["advice"]), ("Follow-up", p["follow_up"])])
     if meds:
         meds = f'<dl class="facts" style="margin-bottom:8px"><dt>Medicines</dt><dd>{meds}</dd></dl>'
@@ -498,6 +508,11 @@ def soap_view(n):
         + _facts([("Diagnosis", a["provisional_diagnosis"]), ("Other possibilities", a["differential_diagnosis"])])
         + '<h3 class="soap">Plan</h3>' + meds + plan
     )
+    empty = [label for label, value in (
+        ("allergies", s["allergies"]), ("past history", s["past_history"]), ("examination", o["examination_findings"]),
+        ("diagnosis", a["provisional_diagnosis"]), ("medicines", p["medications"]), ("follow-up", p["follow_up"])) if not value]
+    if draft and empty:
+        write_html(f'<div class="left-empty"><b>Empty in this note:</b> {", ".join(empty)}. Check that nothing is missing.</div>')
 
 
 def stamp(consultation):
@@ -509,7 +524,7 @@ def rx_preview(n, patient, when):
     """The prescription as it will print (same content as export.prescription_pdf)."""
     esc = html.escape
     degree = f'<span class="degree">{esc(DOCTOR_DEGREE)}</span>' if DOCTOR_DEGREE else ""
-    reg = f"Reg. no. {esc(DOCTOR_REG_NO)}" if DOCTOR_REG_NO else "Add DOCTOR_REG_NO in .env"
+    reg = f"Reg. no. {esc(DOCTOR_REG_NO)}" if DOCTOR_REG_NO else "Sample doctor" if DEMO_MODE else "Add DOCTOR_REG_NO in .env"
     meds = "".join(f'<li><b>{title}</b>{f"<div>{how}</div>" if how else ""}</li>'
                    for title, how in map(med_line, n["plan"]["medications"]))
     meds = f'<ol class="rx-meds">{meds}</ol>' if meds else '<div class="soft">No medicines prescribed.</div>'

@@ -40,12 +40,17 @@ def fingerprint(utterances):
 
 
 def _visits():
-    return _file()["visits"].values() if config.DEMO_MODE else []
+    return list(_file()["visits"].values()) if config.DEMO_MODE else []
 
 
-def _visit(utterances):
+def _drafts():
+    """Notes that are in the demo from the start. The AI didn't write them, only what comes after them."""
+    return list(_file()["drafts"].values()) if config.DEMO_MODE else []
+
+
+def _same_talk(visits, utterances):
     said = fingerprint(utterances)
-    return next((v for v in _visits() if v["conversation"] == said), None)
+    return next((v for v in visits if v["conversation"] == said), None)
 
 
 def speakers(transcript):
@@ -54,13 +59,13 @@ def speakers(transcript):
 
 
 def note(utterances):
-    visit = _visit(utterances)
+    visit = _same_talk(_visits(), utterances)
     return SOAPNote.model_validate(visit["note"]) if visit else None
 
 
 def note_sources(utterances, soap):
     """Where each line was said. Not if the note has a line that the saved one didn't have."""
-    visit = _visit(utterances)
+    visit = _same_talk(_visits() + _drafts(), utterances)
     lines = [text for _, text in sources.note_lines(soap)]
     if not visit or not set(lines) <= set(visit["sources"]):
         return None
@@ -70,7 +75,7 @@ def note_sources(utterances, soap):
 def instructions(soap, names, language):
     """Only for a note with the same diagnosis and plan: a changed dose must never meet the old instructions."""
     plan = notes.plan_items(soap)
-    text = next((v["instructions"][language] for v in _visits() if v["instructions"] and notes.plan_items(v["note"]) == plan), None)
+    text = next((v["instructions"][language] for v in _visits() + _drafts() if v["instructions"] and notes.plan_items(v["note"]) == plan), None)
     return notes.greet(text, names, language) if text else None
 
 

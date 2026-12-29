@@ -49,7 +49,7 @@ HINGLISH_WORDS = {
     "raat", "din", "subah", "dopahar", "dopeher", "shaam", "aaj", "kal", "parso", "parson", "abhi", "ab", "pehle", "pahle",
     "baad", "baar", "roz", "rozana", "hafta", "hafte", "mahina", "mahine", "saal", "kabhi", "kabhi-kabhi", "jab", "tab",
     # how much
-    "ek", "do", "teen", "char", "chaar", "paanch", "panch", "chhe", "saat", "aath", "nau", "das", "halka", "halki", "halke",
+    "ek", "do", "teen", "char", "chaar", "paanch", "panch", "paach", "chhe", "saat", "aath", "nau", "das", "halka", "halki", "halke",
     "thoda", "thodi", "thode", "bahut", "bohot", "zyada", "jyada", "kam", "poora", "poori", "poore", "pura", "puri", "pure",
     # linking and asking
     "mujhe", "mujhko", "agar", "lekin", "magar", "phir", "fir", "toh", "to", "bas", "kyunki", "isliye", "waise", "matlab", "aise", "jaise",
@@ -94,8 +94,10 @@ STOPWORDS = {
 
 CAPITALISED_NAME = r"(?-i:[A-Z][a-z]{2,}(?:[ \t]+[A-Z][a-z]{2,})?)"
 # Report headers often write names in capitals ("Name : SUNITA SHARMA").
-REPORT_NAME = (r"(?-i:[A-Z][A-Za-z]+(?: (?!(?:Age|Sex|Gender|DOB|Ref|UHID|Date|Mobile|Phone)\b)"
-               r"[A-Z][A-Za-z]+){0,2})")
+REPORT_LABEL = r"(?:Age|Sex|Gender|DOB|Ref|UHID|Date|Mobile|Phone)\b"
+REPORT_NAME = rf"(?-i:[A-Z][A-Za-z]+(?: (?!{REPORT_LABEL})[A-Z][A-Za-z]+){{0,2}})"
+# "Ramesh Gupta Age: 62/M": the label is no part of the name. Only with a value after it, since "Rahul Date" is a name.
+LABEL_AFTER_NAME = re.compile(rf"\s+{REPORT_LABEL}(?:[\s/]+{REPORT_LABEL})*(?=\s*[:-]|\s+(?:\d|[MF]\b))", re.IGNORECASE)
 HINDI_WORD = r"[\u0900-\u097F]+"
 
 # Name parts that are also everyday Hindi words ("aankh lal hai" = the eye is red).
@@ -128,8 +130,8 @@ DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789"
 
 # Phone numbers read out in pieces: "98 29 0 451 27", "nau aath do nau shunya ...". Whisper also drops or
 # merges digits, so there is no fixed shape: they are only looked for right after someone mentions a phone or number.
-DIGIT_WORDS = (r"zero|shunya|shunia|shoonya|sunya|ek|do|teen|tiin|tin|chaar|char|paanch|panch|chhe|chhah|chah|cheh|che|saat|sat|aath|aat|ath"
-               r"|nau|one|two|three|four|five|six|seven|eight|nine|शून्य|ज़ीरो|जीरो|एक|दो|तीन|चार|पाँच|पांच|छह|छः|छे|सात|आठ|नौ")
+DIGIT_WORDS = (r"zero|shunya|shunia|shoonya|sunya|ek|do|teen|tiin|tin|chaar|char|paanch|panch|paach|chhe|chhah|chah|cheh|che|saat|sat|aath|aat|ath"
+               r"|nau|one|two|three|four|five|six|seven|eight|nine|शून्य|ज़ीरो|जीरो|एक|दो|तीन|चार|पाँच|पांच|पाच|छह|छः|छे|सात|आठ|नौ")
 SPOKEN_DIGITS = rf"(?:\d{{1,5}}(?!\d)|(?:double\s+|triple\s+)?(?:{DIGIT_WORDS})(?!{LETTER}))"
 SPOKEN_NUMBER = re.compile(rf"(?<!{LETTER}){SPOKEN_DIGITS}(?:(?:\s*[,-]\s*|\.?\s+){SPOKEN_DIGITS})*(?![\d/]|\.\d)", re.IGNORECASE)
 PHONE_CUE = re.compile(rf"(?<!{LETTER})(?:phone|fone|mobile|whatsapp|contact|number|nambar|numbar|फ़ोन|फोन|मोबाइल|नंबर|नम्बर)(?!{LETTER})",
@@ -297,6 +299,7 @@ class Redactor:
                 trimmed = _trim_name_span(text, r.start, r.end)
                 if trimmed:
                     spans.append((*trimmed, kind))
+        spans = [(start, _end_of_name(text, start, end) if kind == "PERSON" else end, kind) for start, end, kind in spans]
         # "Salem Qureshi" is a person, although Salem is a city
         places = [p for p in places if not any(s[2] == "PERSON" and s[0] <= p[0] and p[1] <= s[1] and s[1] - s[0] > p[1] - p[0] for s in spans)]
         # "Gandhi Nagar" is a place: as a person's name it would also hide "Nagar" everywhere else
@@ -387,6 +390,11 @@ def _spoken_phones(texts):
         started = bool(spans) or (started and waiting > 1)
         waiting = 2 if spans or PHONE_CUE.search(digits) else max(0, waiting - 1)
     return found
+
+
+def _end_of_name(text, start, end):
+    """The end of a name without the label of the next field of a report."""
+    return next((m.start() for m in LABEL_AFTER_NAME.finditer(text, start) if m.end() == end), end)
 
 
 def _trim_name_span(text, start, end):

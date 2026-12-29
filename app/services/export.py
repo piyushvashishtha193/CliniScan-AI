@@ -17,7 +17,7 @@ def _clean(text):
     return text.encode("latin-1", "replace").decode("latin-1")
 
 
-GREEN = (14, 90, 76)
+BLUE = (26, 78, 158)
 
 
 class _NotePDF(FPDF):
@@ -164,7 +164,7 @@ def prescription_pdf(note, patient, visit_date, reviewed, remark=""):
         pdf.cell(110, 5, _clean(f"Reg. no. {DOCTOR_REG_NO}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(0)
     pdf.set_line_width(0.6)
-    pdf.set_draw_color(*GREEN)
+    pdf.set_draw_color(*BLUE)
     pdf.line(18, pdf.get_y() + 2, 192, pdf.get_y() + 2)
     pdf.set_draw_color(0)
     pdf.set_line_width(0.2)
@@ -194,7 +194,7 @@ def prescription_pdf(note, patient, visit_date, reviewed, remark=""):
     pdf.ln(3)
 
     pdf.set_font("Times", "B", 24)
-    pdf.set_text_color(*GREEN)
+    pdf.set_text_color(*BLUE)
     pdf.cell(0, 11, "Rx", new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(0)
     pdf.set_font("Helvetica", "", 10)

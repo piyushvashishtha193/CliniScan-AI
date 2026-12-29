@@ -30,6 +30,23 @@ The notes were written from typed transcripts, so speech mistakes don't count th
 
 ## How it works
 
+```mermaid
+flowchart TB
+    subgraph before ["On the clinic's computer"]
+        direction LR
+        A["Speech to text<br/>Faster-Whisper"] --> B["Who said what<br/>pyannote"] --> C["Hide names, phones, IDs<br/>Presidio and own rules"]
+    end
+    subgraph cloud ["Google's cloud"]
+        D["Write the note<br/>Gemini"]
+    end
+    subgraph after ["On the clinic's computer again"]
+        direction LR
+        E["Check format and allergies<br/>rules, no AI"] --> F["The doctor corrects<br/>and approves"] --> G["Prescription and<br/>patient instructions"]
+    end
+    before -- "only text with names hidden" --> cloud
+    cloud -- "draft note" --> after
+```
+
 1. **Record.** The patient agrees first. Faster-Whisper turns the speech into text and pyannote separates the voices.
 2. **Hide.** Names, phone numbers, IDs and addresses are masked before any text goes to the AI.
 3. **Draft.** Gemini, or a small model on your own computer, works out who the doctor is and writes the note. Code checks its format and puts the real names back.

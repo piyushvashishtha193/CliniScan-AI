@@ -245,7 +245,31 @@ def test_lab_reports_is_in_the_menu_and_asks_for_the_patient_first(visit):
 
     text = page_text(open_page("reports"))
     assert "Lab reports" in text and "Choose the patient whose reports" in text and "Ask the reports" not in text
-    assert list(sys.modules["shared"].PAGES) == ["home", "consultation", "review", "reports", "patients"]
+    assert list(sys.modules["shared"].PAGES)[:5] == ["home", "consultation", "review", "reports", "patients"]
+
+
+def test_two_visitors_at_once_never_share_a_page(visit, monkeypatch):
+    """With the pages of another run in its menu, a page can end with "This page cannot be called directly"."""
+    import copy
+    import sys
+
+    import streamlit as st
+
+    open_page()
+    theirs, shown = [], []
+
+    class Crowded(dict):
+        def update(self, pages):
+            super().update(pages)
+            other_visitor = {k: copy.copy(p) for k, p in pages.items()}  # clicks at the same moment
+            theirs.extend(other_visitor.values())
+            super().update(other_visitor)
+
+    navigation = st.navigation
+    monkeypatch.setattr(sys.modules["shared"], "PAGES", Crowded())
+    monkeypatch.setattr(st, "navigation", lambda pages, **k: shown.extend(pages) or navigation(pages, **k))
+    assert "Asha Verma" in page_text(open_page("reports", reports_patient_id=visit[0]))  # buttons still lead to the right page
+    assert shown and not {id(p) for p in shown} & {id(p) for p in theirs}
 
 
 def test_without_a_report_there_is_nothing_to_ask(visit):
@@ -520,8 +544,7 @@ def test_the_demo_first_says_what_it_is(demo):
     blocks = [m.value for m in app.main.markdown]
     assert BIG_LINE in blocks[0] and "Works with English, Hindi and Hinglish." in blocks[0]
     text = " ".join(blocks)
-    order = [BIG_LINE, "Record the visit", "AI drafts the note", "Doctor checks and approves", "Prescription and patient instructions",
-             "Try it yourself", "A sample clinic", "made-up patients", "Good ", "s visits</h2>", "Recent patients"]
+    order = [BIG_LINE, "The note takes about 20 seconds", "What was said", "What the doctor gets", "A sample clinic", "made-up patients", "Good ", "s visits</h2>", "Recent patients"]
     places = [text.index(part) for part in order]
     assert places == sorted(places)
     assert text.count("Demo with made-up patients") == 1 and text.count("<h1") == 1
@@ -530,7 +553,8 @@ def test_the_demo_first_says_what_it_is(demo):
 
 def test_the_full_app_has_no_introduction(visit):
     app = open_page()
-    assert BIG_LINE not in page_text(app) and "A sample clinic" not in page_text(app) and "Try it yourself" not in page_text(app)
+    assert BIG_LINE not in page_text(app) and "A sample clinic" not in page_text(app) and "What was said" not in page_text(app)
+    assert "See how it works inside" not in buttons(app)
     assert 'class="page-title">Good ' in page_text(app)
 
 
@@ -539,7 +563,7 @@ def test_the_three_buttons_open_the_right_page(demo):
     press(app, "Write a note from a Hinglish visit")
     assert app.session_state["current_page"] == "consultation" and "Ramesh Gupta</h1>" in page_text(app)
     app = open_page()
-    press(app, "See the allergy check")
+    press(app, "Catch an unsafe medicine")
     assert app.session_state["current_page"] == "review" and "Sunita Verma</h1>" in page_text(app)
     assert "Augmentin 625: patient is allergic to Penicillin" in " ".join(e.value for e in app.error)
     app = open_page(reports_patient_id=1)  # another patient, left open by an earlier look
@@ -569,4 +593,81 @@ def test_the_buttons_are_off_when_the_visitor_deleted_their_patients(demo, tmp_p
         repository.delete_patient(p["id"], db_path=copy)
     app.run()
     assert not app.exception
-    assert [b.label for b in app.main.button if b.disabled] == ["Write a note from a Hinglish visit", "See the allergy check", "Ask a lab report"]
+    assert [b.label for b in app.main.button if b.disabled] == ["Write a note from a Hinglish visit", "Catch an unsafe medicine", "Ask a lab report"]
+
+
+def test_how_it_works_opens_from_home_and_says_the_same_numbers_as_the_readme(demo):
+    from pathlib import Path
+
+    app = open_page()
+    press(app, "See how it works inside")
+    text = page_text(app)
+    assert not app.exception and "How it works</h1>" in text and "Why it is built this way" in text
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    for number in ("418 of 427", "81%", "30 of 30", "23%", "84 of 85"):
+        assert number in text and number in readme, number
+
+
+def test_the_example_on_home_is_what_was_really_said_and_written(demo):
+    """The example is typed by hand, so it must keep matching the demo visit (as the speech model spelled it) and its saved note."""
+    import json
+    import re
+    from pathlib import Path
+
+    samples = Path(__file__).resolve().parents[1] / "samples"
+    said = " ".join(u["text"] for u in json.loads((samples / "demo_hinglish.json").read_text(encoding="utf-8"))["utterances"])
+    note = json.dumps(json.loads((samples / "saved_results.json").read_text(encoding="utf-8"))["visits"]["Sunita Verma"]["note"]).lower()
+    home = page_text(open_page())
+    for shown, heard in (("do hafte se", "do hafte se"), ("Metformin 500, din mein do baar", "metformin 500, din mein do baar"),
+                         ("kai baar lena bhool gayi", "baar lena bul gai"), ("penicillin se", "penicillin se")):
+        assert shown in home and heard in said
+    for shown, written in (("2 weeks", r"(2|two) weeks|2-week"), ("missed many times", r"miss|forg"), ("Penicillin", "penicillin"),
+                           ("HbA1c and fasting sugar", "hba1c"), ("After 1 week", r"(1|one) week")):
+        assert shown in home and re.search(written, note), shown
+
+
+def test_a_draft_opens_as_a_note_and_the_form_only_on_edit(visit):
+    app = open_page("review", review_id=visit[1])
+    assert '<div class="complaint">Fever</div>' in page_text(app) and "Empty in this note:" in page_text(app) and not app.text_input
+    press(app, "Edit note")
+    app.text_input[0].input("Changed by mistake").run()
+    press(app, "Close without saving")
+    assert not app.text_input and "Changed by mistake" not in page_text(app)
+    press(app, "Edit note")
+    assert app.text_input[0].value == "Fever"  # the old words don't come back
+    app.text_input[0].input("Fever since Monday").run()
+    press(app, "Save and approve")
+    saved_visit = repository.get_consultation(visit[1])
+    assert saved_visit["reviewed"] and saved_visit["soap"]["chief_complaint"] == "Fever since Monday"
+
+
+def test_sunitas_medicine_can_be_changed_after_the_warning(demo):
+    app = open_page()
+    press(app, "Catch an unsafe medicine")
+    app.switch_page("views/review.py")
+    assert "Patient is allergic</em>" in page_text(app) and "Press Approve note" in app.error[0].value
+    press(app, "Approve note")
+    assert "Check before approving." in " ".join(e.value for e in app.error)
+    press(app, "Go back and change")
+    assert app.text_input and "Save and approve" in app.error[0].value  # the form is open, and the hint says what to do in it
+
+
+def test_a_recent_patient_is_one_click_away(visit):
+    for page, key in (("consultation", "patient_id"), ("reports", "reports_patient_id")):
+        app = open_page(page)
+        press(app, "Asha Verma")
+        assert app.session_state[key] == visit[0] and "Asha Verma</h1>" in page_text(app)
+
+
+def test_the_sample_report_is_the_first_thing_to_press_in_the_demo(demo, monkeypatch):
+    from app.core import config
+    from app.services import rag
+
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    monkeypatch.setattr(rag, "add_pages", lambda patient, pages, filename, embedder:
+                        repository.add_report(patient, filename, len(pages), [(1, pages[0].text)]))
+    app = open_page()
+    press(app, "Ask a lab report")
+    app.switch_page("views/reports.py")
+    press(app, "Use the sample report")
+    assert "HbA1c kitna hai?" in buttons(app) and "Use the sample report" not in buttons(app)

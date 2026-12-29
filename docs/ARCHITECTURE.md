@@ -40,7 +40,7 @@ Lab reports have their own page. It always starts with the choice of the patient
 | `app/services/safety.py` | Prescribed medicines vs known allergies |
 | `app/db/` | SQLite schema and queries |
 | `app/api/` | REST API and the background job worker |
-| `ui/` | Streamlit pages: home, new consultation, review, lab reports, patients |
+| `ui/` | Streamlit pages: home, new consultation, review, lab reports, patients, and "How it works" in the demo |
 | `eval/` | Evaluation scripts |
 | `tests/` | Unit tests and a check that every page opens (fake models, run in CI) |
 | `docker/` | Start script and a test that uses the finished image |

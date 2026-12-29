@@ -33,9 +33,8 @@ def demo_visit(intake, patient):
         st.session_state["use_demo"] = intake
     box = st.empty()
     if st.session_state.get("use_demo") != intake:
-        box.info("**This recording was processed earlier.** Whisper and pyannote turned it into text and separated the two voices "
-                 "on a laptop, because this free server is too small for them. Everything after that runs live when you press "
-                 "the button: hiding personal details, finding out who the doctor is, and writing the note.",
+        box.info("**This recording was processed earlier.** This free server is too small for the speech models, so they ran on a laptop. "
+                 "The rest runs live when you press the button.",
                  icon=":material/history:")
         return None, box
     # On a phone the steps are further down, so say here that something is happening

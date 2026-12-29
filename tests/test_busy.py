@@ -5,6 +5,7 @@ In the demo the visits and sample reports have results that were saved earlier (
 try again. The error itself is never shown.
 """
 
+import html
 import json
 import time
 from types import SimpleNamespace
@@ -16,6 +17,8 @@ httpx = pytest.importorskip("httpx")
 
 from app.core import config  # noqa: E402
 from app.db import repository  # noqa: E402
+from app.db.demo import THROAT  # noqa: E402
+from app.schemas.soap import SOAPNote  # noqa: E402
 from app.services import llm, notes, pipeline, rag, roles, saved, sources  # noqa: E402
 from tests.test_notes import VALID  # noqa: E402
 from tests.test_rag import FakeEmbedder  # noqa: E402
@@ -141,7 +144,7 @@ def test_a_demo_visit_shows_its_saved_note_with_the_line(busy, light_demo, patie
     app = write_note(patient)
     text, earlier = everything(app), saved._file()["visits"][patient]
     assert lines(text) == 1 and "Earlier result" in text and f"{patient}</h1>" in text
-    assert app.text_input[0].value == earlier["note"]["chief_complaint"]  # in the note editor
+    assert html.escape(earlier["note"]["chief_complaint"]) in text and not app.text_input  # the note to read, not the form
     assert "Speakers labelled by AI." in text and "isn't written yet" not in text
     assert len(busy) <= 2 * (llm.MAX_ATTEMPTS + 2 * llm.FALLBACK_ATTEMPTS)  # not the whole round again for the note
 
@@ -164,8 +167,9 @@ def test_the_other_steps_of_a_demo_visit(busy, light_demo):
 
 def test_changed_work_never_gets_a_saved_result(busy, light_demo):
     app = write_note("Ramesh Gupta")
+    press(app, "Edit note")
     app.text_input[0].input("Headache")  # the visitor's own words
-    press(app, "Approve note")
+    press(app, "Save and approve")
     note = repository_note(app)
     note["plan"]["advice"] = ["Rest"]
     set_note(app, note)
@@ -188,8 +192,6 @@ def repository_note(app):
 
 
 def set_note(app, note):
-    from app.schemas.soap import SOAPNote
-
     repository.update_note(app.session_state["review_id"], SOAPNote.model_validate(note), db_path=folder(app))
 
 
@@ -198,8 +200,33 @@ def test_another_conversation_has_no_saved_note(busy, light_demo):
     press(app, "Swap Doctor and Patient")
     press(app, "Swap Doctor and Patient", "Swap and write the note again")
     assert "Nothing was changed. " + llm.BUSY in [w.value for w in app.warning] and VISIT_LINE not in everything(app)
+    app = open_page("review", review_id=1)  # the old visit about the knee
     press(app, "Find where each line was said")
     assert llm.BUSY in [w.value for w in app.warning] and VISIT_LINE not in everything(app)
+
+
+def test_sunitas_draft_has_the_steps_after_the_note(busy, light_demo):
+    app, earlier = open_page("review", review_id=2), saved._file()["drafts"]["Sunita's draft"]
+    press(app, "Find where each line was said")
+    assert lines(everything(app)) == 1 and '<div class="quote">' in everything(app)
+    press(app, "Approve note")
+    press(app, "Approve anyway")
+    press(app, "Write instructions")
+    text = everything(app)
+    assert lines(text) == 2 and "Namaste Sunita Verma," in text and earlier["instructions"]["hinglish"].splitlines()[0] in text
+
+
+def test_sunitas_changed_draft_has_no_saved_steps(busy, light_demo):
+    app = open_page()
+    press(app, "Catch an unsafe medicine")
+    app.switch_page("views/review.py")
+    note = repository_note(app)
+    note["plan"]["medications"][0] |= {"name": "Azithromycin 500", "dose": "500 mg"}
+    set_note(app, note)  # and approved
+    app.run()
+    for button in ("Find where each line was said", "Write instructions"):
+        press(app, button)
+        assert llm.BUSY in [w.value for w in app.warning] and VISIT_LINE not in everything(app)
 
 
 def test_nothing_is_saved_outside_the_demo(busy, visit):  # noqa: F811
@@ -313,6 +340,10 @@ def test_the_saved_results_fit_the_samples(monkeypatch):
     assert list(file["visits"]) == ["Sunita Verma", "Ramesh Gupta", "Aarav Mehta"] and len(file["reports"]) == 3
     for v in file["visits"].values():
         assert set(v["speakers"].values()) == {"Doctor", "Patient"} and set(v["sources"]) == {t for _, t in sources.note_lines(v["note"])}
+    draft = file["drafts"]["Sunita's draft"]
+    assert draft["note"] == SOAPNote.model_validate(THROAT["note"]).model_dump() and set(draft["instructions"]) == {"hinglish", "english"}
+    assert draft["conversation"] == saved.fingerprint([{"speaker": s, "text": t} for s, t in THROAT["talk"]])
+    assert set(draft["sources"]) == {t for _, t in sources.note_lines(draft["note"])}
     for answers in file["reports"].values():
         assert list(answers) == QUESTIONS and "7.8" in answers[QUESTIONS[0]]["answer"] and "11.2" in answers[QUESTIONS[1]]["answer"]
         assert "Not found" in answers[QUESTIONS[2]]["answer"]

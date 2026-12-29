@@ -1,11 +1,11 @@
 [theme]
 base = "light"
-primaryColor = "#0E5A4C"
-backgroundColor = "#F4F6F5"
+primaryColor = "#1A4E9E"
+backgroundColor = "#F4F6F9"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#1D2B28"
-borderColor = "#DCE3E0"
-linkColor = "#0E5A4C"
+textColor = "#1A2636"
+borderColor = "#DAE1EA"
+linkColor = "#1A4E9E"
 font = "Anek, system-ui, sans-serif"
 headingFont = "Anek, system-ui, sans-serif"
 baseFontSize = 16
@@ -17,17 +17,17 @@ orangeTextColor = "#84500A"
 orangeBackgroundColor = "#FDF1DA"
 yellowTextColor = "#84500A"
 yellowBackgroundColor = "#FDF1DA"
-blueTextColor = "#3A3F8F"
-blueBackgroundColor = "#ECEDF8"
-greenTextColor = "#0E5A4C"
-greenBackgroundColor = "#E4F0EC"
+blueTextColor = "#1A4E9E"
+blueBackgroundColor = "#E6EEF9"
+greenTextColor = "#1C6B47"
+greenBackgroundColor = "#E4F2EA"
 
 [theme.sidebar]
-primaryColor = "#BFE3D6"
-backgroundColor = "#0F3F37"
-secondaryBackgroundColor = "#175247"
-textColor = "#EAF3F0"
-borderColor = "#24574D"
+primaryColor = "#1A4E9E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F0F3F8"
+textColor = "#1A2636"
+borderColor = "#DAE1EA"
 
 [client]
 # If something unexpected goes wrong, the page shows no error text. The details are in the log.

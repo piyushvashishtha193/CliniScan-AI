@@ -169,7 +169,11 @@ These numbers are from the notes before the rule about missed medicines (below).
 | Lines from other patients that got a source | 6 of 60: 4 are true for this patient too ("pink urine"), 2 only partly ("weakness" for "a little run-down") |
 
 At first the model gave a symptom as said when the patient had denied it ("Any vomiting?" "No."). Now it has to answer "said" or "denied" for
-each line. The local model `qwen2.5:3b` pointed to the wrong sentence for 12 of 20 lines of a short visit, so this is off in local mode.
+each line. On 29 Dec the rule got clearer for lines like "Denies fever or vomiting", which it sometimes called the opposite of the patient's "no":
+on the main model 226 of 227 lines of the 10 notes were right with the old rule and 227 with the new one. In 15 of 22 answers about one made-up
+visit it gave the text of a line instead of its number, which the app took for a busy AI; now it accepts both.
+
+The local model `qwen2.5:3b` pointed to the wrong sentence for 12 of 20 lines of a short visit, so this is off in local mode.
 
 ## Missed, stopped or changed medicines (28 Dec 2026)
 
@@ -188,6 +192,24 @@ the medicine. Each demo visit was written 5 times before and after:
 
 Differences this small are chance: the same notes get slightly different scores each time. Examples in the rule were copied into notes ("stopped a
 week ago" when the patient had said two weeks), so it has none. A medicine that "didn't help" can still be called stopped (1 of 6).
+
+## What the visit is mainly about (29 Dec 2026)
+
+In the demo Ramesh comes back about his blood pressure, but the doctor first asks about his knee, which is better. Every note put the knee first.
+Now the main complaint is the problem that the doctor examines, treats or changes something for today:
+
+| | Before | After |
+|---|---|---|
+| Ramesh's main complaint is his blood pressure, main model | 0 of 6 | 5 of 5 |
+| The same, backup model | 0 of 2 | 3 of 4 |
+| Wrong facts, PriMock57 consultations 1-10 (judged by the backup model) | 11 of 253 | 17 of 281 |
+| Key points, consultations 1-10 | 48 of 52 | 48 of 52 |
+
+The difference in wrong facts is chance or close to it: the notes from before got 9 of 256 when they were judged again. With two earlier wordings of
+the rule, the main complaint of 31 other visits (30 of PriMock57 and Sunita's) stayed the same.
+
+Two other sentences were tried and not kept. "Begin with the main problem and what was done about it" and a rule against medicines under "Advice" both
+made the note of one visit list codeine as prescribed (5 of 7 and 4 of 4 notes), which the doctor had only offered. Without them it was 1 of 6.
 
 ## The patient's name (28 Dec 2026)
 

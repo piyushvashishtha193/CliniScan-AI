@@ -196,15 +196,18 @@ with left, shared.card("reports"):
 
 with right, shared.card("ask"):
     shared.sheet_title("Ask the reports", "Answers come only from this patient's reports." if reports else
-                       "Add a report first, then ask questions about it.")
+                       "Start with a sample report, or add your own." if DEMO_MODE else "Add a report first, then ask questions about it.")
     if not reports:
+        if DEMO_MODE and st.button("Use the sample report", type="primary", icon=":material/description:"):
+            filename = SAMPLE_REPORTS["Digital report"]
+            add_report(shared.SAMPLES / filename, filename, sample=True)
         st.stop()
     question = st.text_input("Question", placeholder="e.g. Sugar control kaisa hai?", label_visibility="collapsed", key="report_question")
     if DEMO_MODE:
-        st.caption("Or try one of these questions:")
+        st.caption("Or press one of these questions:")
         with st.container(key="examples", horizontal=True):
             for example in EXAMPLES:
-                st.button(example, type="tertiary", on_click=ask_example, args=(example,))
+                st.button(example, on_click=ask_example, args=(example,))
     answer = None
     if question.strip():
         # Answers are kept per question and report set, so other clicks on the page don't ask the AI again.

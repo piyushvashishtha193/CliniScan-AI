@@ -28,7 +28,7 @@ PROMPT = """Below are the numbered lines of a doctor's consultation (English, Hi
 For each item, give the numbers of the conversation lines that are about it, the clearest first (as few as needed, at most {max_lines}), and a verdict:
 - "said": these lines say the item.
 - "denied": these lines say the opposite. Example: the item is "fever", and the patient answers "no" when asked about fever.
-  The item "no fever" is "said" by the same lines.
+  The items "No fever" and "Denies fever, cough or vomiting" are "said" by the same lines: they are "denied" only if the patient does have it.
 - "missing": no line says it. Then give no lines.
 
 Rules:
@@ -49,7 +49,7 @@ Items of the note:
 
 
 class _Found(BaseModel):
-    item: int
+    item: int | str  # Gemini often gives the text of the item instead of its number
     lines: list[int] = []
     verdict: str = "said"
 
@@ -95,16 +95,24 @@ def find_sources(utterances, note, patient_name="", analyzer=None, provider=None
         items="\n".join(f"{i}. {t}" for i, t in enumerate(masked_items, 1)))
     reply = llm.generate(prompt, stage="llm_sources", json_mode=True, schema=_Reply, provider=provider)
     try:
-        found = {f.item: f for f in _Reply.model_validate_json(notes._strip_fences(reply)).items if f.verdict != "missing"}
+        found = {_plain(f.item): f for f in _Reply.model_validate_json(notes._strip_fences(reply)).items}
     except ValidationError as e:
         logger.error("The answer with the sources isn't valid: %s", e)
         raise llm.AIError from e
+    if unknown := [name for name in found if not name.isdigit() and name not in {_plain(t) for t in masked_items}]:
+        logger.error("The answer with the sources has %d items that aren't in the note.", len(unknown))
+        raise llm.AIError
     out = {}
-    for i, item in enumerate(items, 1):
-        numbers = dict.fromkeys(found[i].lines) if i in found else []
-        lines = [n - 1 for n in numbers if 1 <= n <= len(utterances)][:MAX_LINES]
-        out[item] = {"lines": lines, "denied": bool(lines) and found[i].verdict == "denied"}
+    for i, (item, masked_item) in enumerate(zip(items, masked_items, strict=True), 1):
+        f = found.get(str(i)) or found.get(_plain(masked_item))
+        lines = [n - 1 for n in dict.fromkeys(f.lines) if 1 <= n <= len(utterances)][:MAX_LINES] if f and f.verdict != "missing" else []
+        out[item] = {"lines": lines, "denied": bool(lines) and f.verdict == "denied"}
     return out
+
+
+def _plain(item):
+    """The number of an item, or its text as Gemini may copy it: "2. Fever." is "fever"."""
+    return re.sub(r"^\d+\.\s+", "", str(item).strip()).rstrip(" .").lower()
 
 
 def missing_numbers(item, texts):

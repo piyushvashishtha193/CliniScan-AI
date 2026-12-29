@@ -27,21 +27,23 @@ shared.database()
 
 to_review = repository.count_drafts()
 views = UI_DIR / "views"
-shared.PAGES.update({
+pages = {  # made new for every run: two visitors with the same page objects get "This page cannot be called directly"
     "home": st.Page(views / "home.py", title="Home", icon=":material/home:", default=True),
     "consultation": st.Page(views / "consultation.py", title="New consultation", icon=":material/mic:"),
     "review": st.Page(views / "review.py", title=f"To review ({to_review})" if to_review else "To review",
                       icon=":material/fact_check:"),
     "reports": st.Page(views / "reports.py", title="Lab reports", icon=":material/lab_panel:"),
     "patients": st.Page(views / "patients.py", title="Patients", icon=":material/group:"),
-})
-pages = list(shared.PAGES.values())
+}
+if shared.DEMO_MODE:
+    pages["how"] = st.Page(views / "how.py", title="How it works", icon=":material/account_tree:")
+shared.PAGES.update(pages)  # for the buttons that lead to another page
 if SHOW_SYSTEM_PAGE:
-    pages.append(st.Page(views / "system.py", title="System", icon=":material/monitoring:"))
+    pages["system"] = st.Page(views / "system.py", title="System", icon=":material/monitoring:")
 
-page = st.navigation(pages)
+page = st.navigation(list(pages.values()))
 shared.follow_navigation(page)
 shared.sidebar()
-if page != shared.PAGES["home"]:  # Home says first what CliniScan is, and shows this below
+if page != pages["home"]:  # Home says first what CliniScan is, and shows this below
     shared.demo_banner()
 page.run()

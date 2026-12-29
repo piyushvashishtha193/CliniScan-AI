@@ -1,36 +1,34 @@
 {
  "about": "Real results of the AI for the demo visits and sample reports, made by eval/demo_saved.py. The demo shows them when the AI is busy.",
- "made_on": "2026-12-28",
+ "made_on": "2026-12-29",
  "models": [
-  "gemini-3.5-flash-lite",
-  "gemini-flash-lite-latest"
+  "gemini-3.1-flash-lite"
  ],
  "visits": {
   "Sunita Verma": {
    "transcript": "demo_hinglish.json",
-   "conversation": "66d230de01e1f1b535603be75e991c86ac2ddf84973763ba2d8bd84d50670254",
    "speakers": {
     "SPEAKER_01": "Doctor",
     "SPEAKER_00": "Patient"
    },
+   "conversation": "66d230de01e1f1b535603be75e991c86ac2ddf84973763ba2d8bd84d50670254",
    "note": {
     "chief_complaint": "Weakness and increased thirst",
     "subjective": {
-     "history_of_present_illness": "Patient sunita varma presents with generalized weakness for 2 weeks, associated with excessive thirst, waking up 3-4 times at night to urinate, and some weight loss.",
+     "history_of_present_illness": "Patient reports weakness for two weeks and increased thirst. Patient also notes nocturia (three to four times) and weight loss.",
      "symptoms": [
-      "Kamzori (weakness)",
-      "Baar baar pyaas lagti hain (increased thirst)",
-      "Raat ko peshaaip ke le teen chaar baar uthna parta hain (frequent nighttime urination)",
-      "Vajan bhi tora kam ho gaya hain (weight loss)",
-      "Thakaan rahti hain (fatigue)"
+      "weakness",
+      "increased thirst",
+      "nocturia",
+      "weight loss"
      ],
-     "duration": "2 weeks",
+     "duration": "two weeks",
      "past_history": [],
      "current_medications": [
-      "metformin 500, din mein do baar (forgot to take many times last month)"
+      "metformin 500, twice a day (missed several doses last month)"
      ],
      "allergies": [
-      "Penicillin (causes body rash)"
+      "penicillin (causes rashes)"
      ]
     },
     "objective": {
@@ -41,29 +39,29 @@
     },
     "assessment": {
      "provisional_diagnosis": [
-      "Diabetes mellitus out of control"
+      "uncontrolled diabetes mellitus"
      ],
      "differential_diagnosis": []
     },
     "plan": {
      "medications": [
       {
-       "name": "metformin 500",
-       "dose": "500",
+       "name": "metformin",
+       "dose": "500 mg",
        "frequency": "twice a day",
        "duration": null,
        "instructions": "take after meals"
       }
      ],
      "investigations": [
-      "HbA1c test",
-      "fasting sugar test"
+      "HbA1c",
+      "fasting blood sugar"
      ],
      "advice": [
-      "Reduce sweet intake",
-      "Walk for 30 minutes daily"
+      "reduce sugar intake",
+      "walk for 30 minutes daily"
      ],
-     "follow_up": "After 1 week with reports"
+     "follow_up": "one week"
     },
     "disclaimer": "AI-generated draft for clinician review."
    },
@@ -74,61 +72,57 @@
      ],
      "denied": false
     },
-    "Patient sunita varma presents with generalized weakness for 2 weeks, associated with excessive thirst, waking up 3-4 times at night to urinate, and some weight loss.": {
+    "Patient reports weakness for two weeks and increased thirst.": {
      "lines": [
-      1,
+      1
+     ],
+     "denied": false
+    },
+    "Patient also notes nocturia (three to four times) and weight loss.": {
+     "lines": [
+      3
+     ],
+     "denied": false
+    },
+    "weakness": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "increased thirst": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "nocturia": {
+     "lines": [
       2,
       3
      ],
      "denied": false
     },
-    "Kamzori (weakness)": {
-     "lines": [
-      1
-     ],
-     "denied": false
-    },
-    "Baar baar pyaas lagti hain (increased thirst)": {
-     "lines": [
-      1
-     ],
-     "denied": false
-    },
-    "Raat ko peshaaip ke le teen chaar baar uthna parta hain (frequent nighttime urination)": {
-     "lines": [
-      2,
-      3
-     ],
-     "denied": false
-    },
-    "Vajan bhi tora kam ho gaya hain (weight loss)": {
+    "weight loss": {
      "lines": [
       3
      ],
      "denied": false
     },
-    "Thakaan rahti hain (fatigue)": {
-     "lines": [
-      9
-     ],
-     "denied": false
-    },
-    "2 weeks": {
+    "two weeks": {
      "lines": [
       1
      ],
      "denied": false
     },
-    "metformin 500, din mein do baar (forgot to take many times last month)": {
+    "metformin 500, twice a day (missed several doses last month)": {
      "lines": [
-      4,
       5
      ],
      "denied": false
     },
-    "Penicillin (causes body rash)": {
+    "penicillin (causes rashes)": {
      "lines": [
-      6,
       7
      ],
      "denied": false
@@ -139,44 +133,43 @@
      ],
      "denied": false
     },
-    "Diabetes mellitus out of control": {
-     "lines": [
-      4,
-      10
-     ],
-     "denied": false
-    },
-    "metformin 500, 500, twice a day, take after meals": {
+    "uncontrolled diabetes mellitus": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "HbA1c test": {
+    "metformin, 500 mg, twice a day, take after meals": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "fasting sugar test": {
+    "HbA1c": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "Reduce sweet intake": {
+    "fasting blood sugar": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "Walk for 30 minutes daily": {
+    "reduce sugar intake": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "After 1 week with reports": {
+    "walk for 30 minutes daily": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "one week": {
      "lines": [
       14
      ],
@@ -184,28 +177,28 @@
     }
    },
    "instructions": {
-    "hinglish": "Aapka sugar control mein nahi hai.\nMetformin 500, 500 din mein do baar khane ke baad lijiye.\nHbA1c test aur fasting sugar test karwaiye.\nMeethi cheezein kam khayiye.\nRoz 30 minute walk kijiye.\nReports ke sath 1 hafte baad doctor ke paas aayiye.",
-    "english": "Your diabetes is out of control.\nTake metformin 500, 500 twice a day after meals.\nDo an HbA1c test and a fasting sugar test.\nReduce your sweet intake.\nWalk for 30 minutes daily.\nSee the doctor after 1 week with your reports."
+    "hinglish": "Aapka diabetes control mein nahi hai.\nMetformin 500 mg din mein do baar khane ke baad lijiye.\nHbA1c aur fasting blood sugar ka test karwaiye.\nCheeni lena kam kijiye.\nRozana 30 minute tak walk kijiye.\nEk hafte baad doctor ko dikhayiye.",
+    "english": "You have uncontrolled diabetes.\nTake 500 mg of metformin twice a day after meals.\nGet an HbA1c test and a fasting blood sugar test.\nReduce the amount of sugar you eat.\nWalk for 30 minutes every day.\nSee the doctor in one week."
    }
   },
   "Ramesh Gupta": {
    "transcript": "demo_ramesh.json",
-   "conversation": "0c403463e6f0eca85e4a5d6c286cfef83fc9d48287bd90312b469cbb1ab9df24",
    "speakers": {
     "SPEAKER_01": "Doctor",
     "SPEAKER_00": "Patient"
    },
+   "conversation": "0c403463e6f0eca85e4a5d6c286cfef83fc9d48287bd90312b469cbb1ab9df24",
    "note": {
-    "chief_complaint": "Knee pain",
+    "chief_complaint": "Elevated blood pressure",
     "subjective": {
-     "history_of_present_illness": "Patient reports knee pain is much better with reduced pain on climbing stairs. Patient stopped amlodipine one week ago due to ankle swelling, which has now decreased.",
+     "history_of_present_illness": "Patient presents with elevated blood pressure. He reports he previously had knee pain, which has now significantly improved with less pain while climbing stairs. He stopped taking Amlodipine 5 mg (stopped one week ago) due to ankle swelling, which has since subsided.",
      "symptoms": [
-      "Knee pain"
+      "elevated blood pressure"
      ],
-     "duration": null,
+     "duration": "one week (since stopping medication)",
      "past_history": [],
      "current_medications": [
-      "amlodipine 5 (stopped 1 week ago)"
+      "Amlodipine 5 mg (stopped one week ago)"
      ],
      "allergies": []
     },
@@ -216,13 +209,15 @@
      "examination_findings": []
     },
     "assessment": {
-     "provisional_diagnosis": [],
+     "provisional_diagnosis": [
+      "Hypertension"
+     ],
      "differential_diagnosis": []
     },
     "plan": {
      "medications": [
       {
-       "name": "telmisartan",
+       "name": "Telmisartan",
        "dose": "40 mg",
        "frequency": "once a day",
        "duration": null,
@@ -230,37 +225,57 @@
       }
      ],
      "investigations": [
-      "creatinine and potassium blood test"
+      "Creatinine blood test",
+      "Potassium blood test"
      ],
      "advice": [
-      "Reduce salt in diet"
+      "Reduce salt intake in diet"
      ],
-     "follow_up": "After two weeks, bring reports"
+     "follow_up": "two weeks later with reports"
     },
     "disclaimer": "AI-generated draft for clinician review."
    },
    "sources": {
-    "Knee pain": {
+    "Elevated blood pressure": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "Patient presents with elevated blood pressure.": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "He reports he previously had knee pain, which has now significantly improved with less pain while climbing stairs.": {
      "lines": [
       0,
       1
      ],
      "denied": false
     },
-    "Patient reports knee pain is much better with reduced pain on climbing stairs.": {
-     "lines": [
-      1
-     ],
-     "denied": false
-    },
-    "Patient stopped amlodipine one week ago due to ankle swelling, which has now decreased.": {
+    "He stopped taking Amlodipine 5 mg (stopped one week ago) due to ankle swelling, which has since subsided.": {
      "lines": [
       3,
+      4,
       5
      ],
      "denied": false
     },
-    "amlodipine 5 (stopped 1 week ago)": {
+    "elevated blood pressure": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "one week (since stopping medication)": {
+     "lines": [
+      3
+     ],
+     "denied": false
+    },
+    "Amlodipine 5 mg (stopped one week ago)": {
      "lines": [
       3
      ],
@@ -272,25 +287,38 @@
      ],
      "denied": false
     },
-    "telmisartan, 40 mg, once a day": {
+    "Hypertension": {
+     "lines": [
+      2,
+      8
+     ],
+     "denied": false
+    },
+    "Telmisartan, 40 mg, once a day": {
      "lines": [
       8
      ],
      "denied": false
     },
-    "creatinine and potassium blood test": {
+    "Creatinine blood test": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "Reduce salt in diet": {
+    "Potassium blood test": {
      "lines": [
       10
      ],
      "denied": false
     },
-    "After two weeks, bring reports": {
+    "Reduce salt intake in diet": {
+     "lines": [
+      10
+     ],
+     "denied": false
+    },
+    "two weeks later with reports": {
      "lines": [
       10
      ],
@@ -298,27 +326,28 @@
     }
    },
    "instructions": {
-    "hinglish": "Aapko ghutne ka dard hai.\nTelmisartan 40 mg din mein ek baar lijiye.\nCreatinine aur potassium ka blood test karwana hai.\nKhane mein namak kam kijiye.\nDo hafte baad reports ke sath aaiye.",
-    "english": "Your problem is knee pain.\nTake telmisartan 40 mg once a day as prescribed by the doctor.\nYou need a creatinine and potassium blood test.\nReduce salt in your diet.\nCome back for a follow-up after two weeks and bring your reports."
+    "hinglish": "Aapko hypertension ki samasya hai.\nTelmisartan 40 mg din mein ek baar lijiye.\nCreatinine aur Potassium ka blood test karwaiye.\nKhane mein namak kam kar dijiye.\nDo hafte baad reports ke saath doctor ko dikhayein.",
+    "english": "You have high blood pressure.\nTake 40 mg of Telmisartan once a day.\nGet a blood test for creatinine and a blood test for potassium.\nReduce the amount of salt you eat.\nVisit the doctor again in two weeks with your reports."
    }
   },
   "Aarav Mehta": {
    "transcript": "demo_transcript.json",
-   "conversation": "634bed685ecfa128927d05324b60f22f640c09e098da53b641f18cd2b2219d34",
    "speakers": {
     "SPEAKER_00": "Doctor",
     "SPEAKER_01": "Patient"
    },
+   "conversation": "634bed685ecfa128927d05324b60f22f640c09e098da53b641f18cd2b2219d34",
    "note": {
     "chief_complaint": "Diarrhea",
     "subjective": {
-     "history_of_present_illness": "Patient presents with loose and watery stools for the last three days, going to the toilet six to seven times a day, accompanied by lower abdominal pain on the left side.",
+     "history_of_present_illness": "Patient presents with diarrhea for the last three days characterized by frequent passage of loose, watery stools, approximately six to seven times per day. The patient reports associated lower abdominal pain, localized to the left side.",
      "symptoms": [
       "Diarrhea",
-      "Loose and watery stool",
+      "Loose stools",
+      "Watery stools",
       "Lower abdominal pain"
      ],
-     "duration": "Three days",
+     "duration": "3 days",
      "past_history": [],
      "current_medications": [],
      "allergies": []
@@ -342,24 +371,37 @@
    "sources": {
     "Diarrhea": {
      "lines": [
-      1,
-      2
+      1
      ],
      "denied": false
     },
-    "Patient presents with loose and watery stools for the last three days, going to the toilet six to seven times a day, accompanied by lower abdominal pain on the left side.": {
+    "Patient presents with diarrhea for the last three days characterized by frequent passage of loose, watery stools, approximately six to seven times per day.": {
      "lines": [
       1,
       3,
-      5,
+      5
+     ],
+     "denied": false
+    },
+    "The patient reports associated lower abdominal pain, localized to the left side.": {
+     "lines": [
+      3,
       11,
       13
      ],
      "denied": false
     },
-    "Loose and watery stool": {
+    "Loose stools": {
      "lines": [
-      3
+      3,
+      7
+     ],
+     "denied": false
+    },
+    "Watery stools": {
+     "lines": [
+      3,
+      7
      ],
      "denied": false
     },
@@ -370,7 +412,7 @@
      ],
      "denied": false
     },
-    "Three days": {
+    "3 days": {
      "lines": [
       1
      ],
@@ -380,10 +422,180 @@
    "instructions": {}
   }
  },
+ "drafts": {
+  "Sunita's draft": {
+   "conversation": "527fbc1f4a93b79dc165c14b44259741c278f36bd1534d30eefa2cf40ac53bcb",
+   "note": {
+    "chief_complaint": "Sore throat and fever for four days",
+    "subjective": {
+     "history_of_present_illness": "Four days of fever with a painful throat, worse on swallowing. No breathlessness.",
+     "symptoms": [
+      "Fever",
+      "Sore throat",
+      "Pain on swallowing"
+     ],
+     "duration": "4 days",
+     "past_history": [],
+     "current_medications": [
+      "Metformin 500 mg"
+     ],
+     "allergies": [
+      "Penicillin"
+     ]
+    },
+    "objective": {
+     "vitals": [
+      "Temp 101 F"
+     ],
+     "examination_findings": [
+      "Tonsils enlarged with pus"
+     ]
+    },
+    "assessment": {
+     "provisional_diagnosis": [
+      "Acute tonsillitis"
+     ],
+     "differential_diagnosis": []
+    },
+    "plan": {
+     "medications": [
+      {
+       "name": "Augmentin 625",
+       "dose": "625 mg",
+       "frequency": "Twice daily",
+       "duration": "5 days",
+       "instructions": "After food"
+      },
+      {
+       "name": "Dolo 650",
+       "dose": "650 mg",
+       "frequency": "Three times daily",
+       "duration": "3 days",
+       "instructions": "If fever"
+      }
+     ],
+     "investigations": [
+      "CBC if fever continues"
+     ],
+     "advice": [
+      "Warm salt water gargles",
+      "Plenty of fluids"
+     ],
+     "follow_up": "After 5 days"
+    },
+    "disclaimer": "AI-generated draft for clinician review."
+   },
+   "sources": {
+    "Sore throat and fever for four days": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Four days of fever with a painful throat, worse on swallowing.": {
+     "lines": [
+      1,
+      3
+     ],
+     "denied": false
+    },
+    "No breathlessness.": {
+     "lines": [
+      2,
+      3
+     ],
+     "denied": false
+    },
+    "Fever": {
+     "lines": [
+      1,
+      8
+     ],
+     "denied": false
+    },
+    "Sore throat": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Pain on swallowing": {
+     "lines": [
+      3
+     ],
+     "denied": false
+    },
+    "4 days": {
+     "lines": [
+      1
+     ],
+     "denied": false
+    },
+    "Metformin 500 mg": {
+     "lines": [
+      7
+     ],
+     "denied": false
+    },
+    "Penicillin": {
+     "lines": [
+      5
+     ],
+     "denied": false
+    },
+    "Temp 101 F": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "Tonsils enlarged with pus": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "Acute tonsillitis": {
+     "lines": [],
+     "denied": false
+    },
+    "Augmentin 625, 625 mg, Twice daily, 5 days, After food": {
+     "lines": [],
+     "denied": false
+    },
+    "Dolo 650, 650 mg, Three times daily, 3 days, If fever": {
+     "lines": [],
+     "denied": false
+    },
+    "CBC if fever continues": {
+     "lines": [
+      8
+     ],
+     "denied": false
+    },
+    "Warm salt water gargles": {
+     "lines": [],
+     "denied": false
+    },
+    "Plenty of fluids": {
+     "lines": [],
+     "denied": false
+    },
+    "After 5 days": {
+     "lines": [],
+     "denied": false
+    }
+   },
+   "instructions": {
+    "hinglish": "Aapko tonsils mein infection hai.\nAugmentin 625 khane ke baad din mein do baar, 5 din tak lijiye.\nBukhar hone par Dolo 650 din mein teen baar, 3 din tak lijiye.\nAgar bukhar chal raha ho toh CBC test karwayein.\nGungune namak wale paani se gargles kijiye.\nKhoob saara paani aur liquid cheezein lijiye.\n5 din baad dobara doctor ko dikhayein.",
+    "english": "You have a throat infection.\nTake Augmentin 625 twice a day for 5 days after food.\nTake Dolo 650 three times a day for 3 days if you have a fever.\nGet a CBC test if your fever continues.\nDo warm salt water gargles.\nDrink plenty of fluids.\nSee the doctor again after 5 days."
+   }
+  }
+ },
  "reports": {
   "sample_lab_report.pdf": {
    "HbA1c kitna hai?": {
-    "answer": "HbA1c is 7.8 % (Reference range: 4.0 - 5.6) [1].",
+    "answer": "The patient Ramesh Gupta's HbA1c level is 7.8 %, which is above the reference range of 4.0 - 5.6 %.",
     "sources": [
      {
       "page": 1,
@@ -391,7 +603,7 @@
       "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Gupta Age: 62/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0"
      }
     ],
-    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1>: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
+    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-29, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
     "masked": {
      "PLACE": 1,
      "PERSON": 1,
@@ -399,7 +611,7 @@
     }
    },
    "Is haemoglobin low?": {
-    "answer": "Yes, haemoglobin is low at \"11.2 g/dL\" (reference range: \"13.0 - 17.0 g/dL\") [1].",
+    "answer": "Yes, Ramesh Gupta's haemoglobin is low at 11.2 g/dL, which is below the reference range of 13.0 - 17.0 g/dL.",
     "sources": [
      {
       "page": 1,
@@ -407,7 +619,7 @@
       "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Gupta Age: 62/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0"
      }
     ],
-    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1>: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
+    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date not printed, added 2026-12-29, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
     "masked": {
      "PLACE": 1,
      "PERSON": 1,
@@ -423,7 +635,7 @@
       "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Gupta Age: 62/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0"
      }
     ],
-    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1>: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
+    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-29, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 62/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0 - 17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5 - 4.5\nHbA1c 7.8 % 4.0 - 5.6\nFasting Blood Sugar 156 mg/dL 70 - 100\nTSH 2.1 uIU/mL 0.4 - 4.0",
     "masked": {
      "PLACE": 1,
      "PERSON": 1,
@@ -433,7 +645,7 @@
   },
   "sample_lab_report_scan.pdf": {
    "HbA1c kitna hai?": {
-    "answer": "HbA1c is 7.8 % (reference range: 4.0 -5.6) [1].",
+    "answer": "The patient Ramesh Sharma's HbA1c level is 7.8 %, which is outside the reference range of 4.0 - 5.6%.",
     "sources": [
      {
       "page": 1,
@@ -441,7 +653,7 @@
       "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Sharma Age: 45/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0"
      }
     ],
-    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
+    "sent": "Question: HbA1c kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-29, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
     "masked": {
      "PLACE": 1,
      "PERSON": 1,
@@ -449,7 +661,7 @@
     }
    },
    "Is haemoglobin low?": {
-    "answer": "Yes, haemoglobin is low at 11.2 g/dL (reference range: 13.0-17.0 g/dL) [1].",
+    "answer": "Yes, Ramesh Sharma's haemoglobin is low at 11.2 g/dL, which is below the reference range of 13.0-17.0 g/dL.",
     "sources": [
      {
       "page": 1,
@@ -457,7 +669,7 @@
       "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Sharma Age: 45/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0"
      }
     ],
-    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
+    "sent": "Question: Is haemoglobin low?\n\n[1] (report 1, date not printed, added 2026-12-29, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
     "masked": {
      "PLACE": 1,
      "PERSON": 1,
@@ -473,7 +685,7 @@
       "text": "CITY PATHOLOGY LAB, JAIPUR\nPatient: Ramesh Sharma Age: 45/M UHID: JPR-20441\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0"
      }
     ],
-    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-28, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
+    "sent": "Question: Vitamin D kitna hai?\n\n[1] (report 1, date not printed, added 2026-12-29, page 1)\nCITY PATHOLOGY LAB, <PLACE_1>\nPatient: <PERSON_1> Age: 45/M UHID: <ID_1>\nTest Result Unit Reference\nHaemoglobin 11.2 g/dL 13.0-17.0\nTotal WBC 9800 /cumm 4000 - 11000\nPlatelets 2.1 lakh/cumm 1.5- 4.5\nHbA1c 7.8 % 4.0 -5.6\nFasting Blood Sugar 156 mg/dL 70- 100\nTSH 2.1 uIU/mL 0.4-4.0",
     "masked": {
      "PLACE": 1,
      "PERSON": 1,
@@ -483,7 +695,7 @@
   },
   "sample_lab_report_hindi_scan.pdf": {
    "HbA1c kitna hai?": {
-    "answer": "HbA1c 7.8 % hai (saamaany sima: 4.0 - 5.6) [1].",
+    "answer": "sunita varma ka HbA1c 7.8 % hai, jo 4.0 - 5.6 % ki saamaany sima se adhik hai.",
     "sources": [
      {
       "page": 1,
@@ -498,7 +710,7 @@
     }
    },
    "Is haemoglobin low?": {
-    "answer": "Yes, haemoglobin is low at 11.2 g/dL (reference range: 13.0 - 17.0 g/dL) [1].",
+    "answer": "Yes, the haemoglobin for sunita varma is 11.2 g/dL, which is low compared to the reference range of 13.0 - 17.0 g/dL.",
     "sources": [
      {
       "page": 1,

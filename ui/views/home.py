@@ -28,26 +28,54 @@ def sample(name):
 
 
 # ---------- Public demo: a visitor should see at first glance what this is ----------
+# One real demo visit (samples/demo_hinglish.wav) and what CliniScan made of it. The same colour marks the same fact on both sides.
+EXAMPLE = """
+<div class="example" role="group" aria-label="Example: from the conversation to the note">
+  <section class="said">
+    <h2>What was said</h2>
+    <p><b>Patient</b>Mera naam <span class="hid">Sunita Verma</span> hai. Mujhe <mark class="when">do hafte se</mark> bahut kamzori lag rahi hai, aur baar baar pyaas lagti hai.</p>
+    <p><b>Patient</b>Metformin 500, din mein do baar. Lekin pichhle mahine main <mark class="dose">kai baar lena bhool gayi</mark>.</p>
+    <p><b>Doctor</b>Kisi dawai se allergy hai?</p>
+    <p><b>Patient</b>Haan, <mark class="danger">penicillin se</mark>. Sharir par rash ho jaate hain.</p>
+    <div class="aside"><span class="hid">Sunita Verma</span> Names and phone numbers are hidden before the AI reads anything.</div>
+  </section>
+  <section class="written">
+    <h2>What the doctor gets</h2>
+    <dl>
+      <dt>Complaint</dt><dd>Weakness and increased thirst, <mark class="when">2 weeks</mark></dd>
+      <dt>Already taking</dt><dd>Metformin 500 twice a day, <mark class="dose">missed many times last month</mark></dd>
+      <dt>Allergy</dt><dd><mark class="danger">Penicillin</mark>, causes a rash</dd>
+      <dt>Tests</dt><dd>HbA1c and fasting sugar</dd>
+      <dt>Follow-up</dt><dd>After 1 week, with the reports</dd>
+    </dl>
+    <div class="aside"><span class="tag draft">Draft</span> The doctor checks it and approves it. Then it prints as a prescription.</div>
+  </section>
+</div>"""
+
 if shared.DEMO_MODE:
-    steps = [("mic", "Record the visit"), ("edit_note", "AI drafts the note"), ("fact_check", "Doctor checks and approves"),
-             ("prescriptions", "Prescription and patient instructions")]
     ramesh, sunita = sample("Ramesh Gupta"), sample("Sunita Verma")
     # The oldest of Sunita's visits with a medicine she is allergic to, also after the visitor has approved it
     clash = [c["id"] for c in repository.list_consultations(sunita["id"]) if c["soap"] and safety.note_conflicts(c["soap"], sunita)] if sunita else []
     with st.container(key="intro"):
         shared.write_html(
             '<h1 class="intro-title">CliniScan listens to a doctor’s visit and writes the note.</h1>'
-            '<div class="intro-sub">The doctor checks it, approves it and prints the prescription. Works with English, Hindi and Hinglish.</div>'
-            '<ol class="intro-steps">' + "".join(
-                f'<li><span class="icon" aria-hidden="true" translate="no">{icon}</span>{text}</li>' for icon, text in steps) + '</ol>'
-            '<h2 class="sheet-title">Try it yourself</h2>')
-        with st.container(key="intro-try", horizontal=True):
-            st.button("Write a note from a Hinglish visit", type="primary", icon=":material/play_circle:", on_click=shared.go,
-                      args=("consultation", ramesh.get("id")), disabled=not ramesh)
-            st.button("See the allergy check", icon=":material/warning:", on_click=shared.go, args=("review", min(clash, default=None)),
-                      disabled=not clash)
-            st.button("Ask a lab report", icon=":material/lab_panel:", on_click=shared.go, args=("reports", ramesh.get("id")),
-                      disabled=not ramesh)
+            '<div class="intro-sub">The doctor checks it, approves it and prints the prescription. Works with English, Hindi and Hinglish.</div>')
+        with st.container(key="intro-try"):
+            for column, label, icon, what, kind, target, off in zip(
+                    st.columns(3),
+                    ("Write a note from a Hinglish visit", "Catch an unsafe medicine", "Ask a lab report"),
+                    ("play_circle", "warning", "lab_panel"),
+                    ("Ramesh comes back about his blood pressure. The note takes about 20 seconds.",
+                     "Sunita is allergic to penicillin, and her draft has Augmentin. See the app stop it.",
+                     "Ask in Hinglish or English. The answer shows the page it comes from."),
+                    ("primary", "secondary", "secondary"),
+                    (("consultation", ramesh.get("id")), ("review", min(clash, default=None)), ("reports", ramesh.get("id"))),
+                    (not ramesh, not clash, not ramesh), strict=True):
+                with column:
+                    st.button(label, type=kind, icon=f":material/{icon}:", on_click=shared.go, args=target, disabled=off, width="stretch")
+                    shared.write_html(f'<div class="try-what">{what}</div>')
+        shared.write_html(EXAMPLE)
+        st.button("See how it works inside", type="tertiary", icon=":material/account_tree:", on_click=shared.go, args=("how",))
 
 # ---------- Greeting ----------
 hello, status = f"{greeting}, {DOCTOR_NAME}", f"{now:%A}, {now.day} {now:%B}. {summary()}"
