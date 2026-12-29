@@ -99,7 +99,7 @@ def sounds_like(text):
     The medicine of GROUPS that a misheard or misspelled name means: "bufen" -> "brufen", "combi flam" -> "combiflam". None if it is
     spelled right, or like none of them. Only for the name of a medicine or an allergy: in a sentence "mental" would become Meftal.
     """
-    words = [w for w in re.findall(r"[a-z]+", text.lower()) if w not in GENERIC]
+    words = [w for w in re.findall(r"[a-z]+", text.lower()) if w not in GENERIC and w != "mental" and not NOT_A_MEDICINE.fullmatch(w)]  # "metal" isn't Meftal
     names = {name for group in GROUPS.values() for name in group}
     if names & set(words):
         return None

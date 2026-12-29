@@ -6,7 +6,7 @@ import shared
 from app.api.models import models
 from app.db import repository
 from app.schemas.soap import SOAPNote
-from app.services import identity, llm, notes, pipeline, roles, safety, saved, sources
+from app.services import cloud_listening, identity, llm, notes, pipeline, roles, safety, saved, sources
 
 settings = shared.settings()
 visit_id = st.session_state.get("review_id")
@@ -15,7 +15,7 @@ c = repository.get_consultation(visit_id) if visit_id else None
 # ---------- Nothing open: list the drafts ----------
 if not c:
     drafts = repository.list_drafts(limit=50)
-    shared.header("To review", "Open a note, check it against the conversation and approve it." if drafts else
+    shared.header("Notes to approve", "Open a note, compare it with the conversation and approve it." if drafts else
                   "New notes wait here for you to check and approve.")
     with shared.card("drafts"):
         if not drafts:
@@ -29,11 +29,11 @@ if not c:
 patient = repository.get_patient(c["patient_id"])
 
 
-@st.dialog("Delete this visit")
+@st.dialog("Delete this consultation")
 def delete_visit():
-    st.write("Delete this visit with its transcript and note? This can't be undone.")
+    st.write("Delete this consultation with its conversation and note? This can't be undone.")
     col1, col2 = st.columns(2)
-    if col1.button("Delete visit", type="primary", width="stretch"):
+    if col1.button("Delete consultation", type="primary", width="stretch"):
         repository.delete_consultation(c["id"])
         shared.close("review")
         st.rerun()
@@ -139,7 +139,7 @@ def sources_tab():
     found = c["sources"]
     new = [text for _, text in sources.note_lines(c["soap"]) if found is not None and text not in found]
     st.caption("Open a line of the note to see the words it comes from. The time takes you to that place in the conversation." if found is not None else
-               "Check the note against the conversation: for each line, see who said it and when.")
+               "For each line of the note, see who said it and when.")
     if settings["provider"] not in sources.PROVIDERS:
         if found is None or new:
             st.info("This check needs the cloud model. In tests the small local model often pointed to the wrong sentence, so it is "
@@ -169,13 +169,14 @@ def patient_tab():
         return
     st.caption("Simple instructions to print or send, written only from the approved note.")
     col1, col2 = st.columns([2, 1], vertical_alignment="bottom")
-    language = col1.segmented_control("Language", ["Hinglish", "English"], default="Hinglish", key=f"sumlang-{c['id']}")
+    language = col1.segmented_control("Language", ["Hindi", "English"], default="Hindi", key=f"sumlang-{c['id']}",
+                                      help="Hindi is written in English letters, the way people type it.")
     label = "Write again" if c["patient_summary"] else "Write instructions"
     if col2.button(label, type="secondary" if c["patient_summary"] else "primary", width="stretch"):
         with st.spinner("Writing the instructions"):
             try:
                 names = pipeline.names_in(c["transcript"], patient["name"], models.analyzer)
-                spoken = (language or "Hinglish").lower()
+                spoken = "english" if language == "English" else "hinglish"
                 text, earlier = saved.or_saved(
                     lambda: notes.generate_patient_summary(c["soap"], names, spoken, provider=settings["provider"]),
                     lambda: saved.instructions(c["soap"], names, spoken))
@@ -221,12 +222,12 @@ def approved_bar():
             if waiting:
                 oldest = repository.list_drafts(limit=waiting)[-1]
                 number = f" ({waiting})" if waiting > 1 else ""
-                st.button(f"Review next note: {shared.md(oldest['patient_name'])}{number}", type="tertiary", on_click=shared.go, args=("review", oldest["id"]))
+                st.button(f"Open the next note: {shared.md(oldest['patient_name'])}{number}", type="tertiary", on_click=shared.go, args=("review", oldest["id"]))
 
 
 # ---------- Header ----------
 with st.container(horizontal=True, horizontal_alignment="distribute"):
-    st.button("All notes to review", icon=":material/arrow_back:", type="tertiary", on_click=shared.close, args=("review",))
+    st.button("All notes to approve", icon=":material/arrow_back:", type="tertiary", on_click=shared.close, args=("review",))
     st.button("Lab reports", icon=":material/lab_panel:", type="tertiary", on_click=shared.go, args=("reports", patient["id"]))
 col1, col2 = st.columns([5, 3], vertical_alignment="center")
 with col1:
@@ -235,7 +236,7 @@ with col1:
     shared.header(patient["name"], ", ".join(d for d in details if d),
                   f'<div class="tags head-tags">{shared.status_tag(c)}{shared.tags(patient)}</div>',
                   "Print the prescription, or write the instructions for the patient." if c["reviewed"] else
-                  "Check the note against the conversation, edit it if needed, then approve it.")
+                  "Compare the note with the conversation, edit it if needed, then approve.")
 if c["soap"]:
     with col2:
         shared.pdf_buttons(c, patient)
@@ -249,10 +250,14 @@ if warnings and not st.session_state.get(f"check-{c['id']}"):
             "**Press Approve note to see what the app does.**")
     st.error("**Allergy check.**  \n" + "  \n".join(shared.md(w) for w in warnings) + hint, icon=":material/warning:")
 
+if c["role_method"] == "cloud" and c["audio_seconds"] >= cloud_listening.MAX_SECONDS and not c["reviewed"]:
+    st.warning(f"**Your recording was longer than {cloud_listening.MAX_SECONDS} seconds.** Only the first part was used, so check that nothing is missing.",
+               icon=":material/timer:")
+
 unknown = safety.unknown_allergies(safety.allergy_list(patient["allergies"] or "", c["soap"]["subjective"]["allergies"])) if c["soap"] else []
-if unknown:
-    st.warning(f"**Ask the patient about this allergy: {shared.md(', '.join(unknown))}.** The allergy check doesn't know this name, so it can't warn about it. "
-               "It may have been heard wrong.", icon=":material/help:")
+if unknown and not c["reviewed"]:
+    st.warning(f"**Ask the patient about this allergy: {shared.md(', '.join(unknown))}.** It may have been heard wrong. The allergy check doesn't know this name, "
+               "so it can miss a medicine that isn't safe.", icon=":material/help:")
 
 if c["soap"] and c["llm_provider"] == "ollama" and not c["reviewed"]:
     st.warning("**Written by the small local model.** It makes mistakes much more often than the cloud model: it can add symptoms, "
@@ -262,7 +267,7 @@ if c["soap"] and c["llm_provider"] == "ollama" and not c["reviewed"]:
 said = identity.said_by_someone_else(c["transcript"], patient["name"]) if not c["reviewed"] else None
 if said:
     st.warning(f"**Is this the right patient?** In this recording the patient gives the name **{shared.md(said[0])}** (at {shared.clock(said[1])}), "
-               f"but the visit is in the record of **{shared.md(patient['name'])}**.", icon=":material/person_alert:")
+               f"but you are in the record of **{shared.md(patient['name'])}**.", icon=":material/person_alert:")
 
 if {"speakers", "note"} & set(c["saved"]):
     shared.saved_line()
@@ -270,10 +275,10 @@ if {"speakers", "note"} & set(c["saved"]):
 # ---------- Conversation next to the note ----------
 left, right = st.columns([5, 7], gap="medium")
 with left, shared.card("transcript"):
-    language = {"hi": "Hindi or Hinglish", "en": "English"}.get(c["language"], "Language detected automatically")
+    language = {"hi": "Hindi", "en": "English"}.get(c["language"], "Language detected automatically")
     labelled = {"llm": "Speakers labelled by AI.", "heuristic": "Speakers guessed from who asks questions.",
              "single": "Only one voice was found.", "none": "Speakers not labelled.",
-             "doctor": "Speakers corrected by you."}.get(c["role_method"], "")
+             "cloud": "Written down by Google's AI, Gemini.", "doctor": "Speakers corrected by you."}.get(c["role_method"], "")
     agreed = " The patient agreed to be recorded." if c["consent_at"] else ""
     shared.sheet_title("Conversation", f"{language}. {labelled}{agreed}")
     if any(u["speaker"] in roles.SWAP for u in c["transcript"]):
@@ -283,6 +288,8 @@ with left, shared.card("transcript"):
     with st.container(height=600 if len(c["transcript"]) > 9 else "content", border=False, key=f"talk-{c['id']}"):
         shared.transcript(c["transcript"])
     shared.sent_to_ai(c["redacted_transcript"], c["masked"], c["llm_provider"] == "ollama", "this conversation")
+    if c["role_method"] == "cloud":
+        st.caption("Gemini heard the recording itself to write down the conversation. The note was then written from the text with names hidden.")
 
 with right, shared.card("note"):
     if not c["soap"]:
@@ -312,5 +319,5 @@ with right, shared.card("note"):
         approved_bar()
 
 with st.container(horizontal_alignment="right"):
-    if st.button("Delete this visit", icon=":material/delete:", type="tertiary"):
+    if st.button("Delete this consultation", icon=":material/delete:", type="tertiary"):
         delete_visit()

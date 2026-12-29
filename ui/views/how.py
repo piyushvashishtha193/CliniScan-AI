@@ -8,13 +8,13 @@ from app.core.config import LIGHT_MODE
 REPO = "https://github.com/piyushvashishtha193/cliniscan-ai"
 
 VISIT = [  # (step, what happens, made with, in the cloud?)
-    ("Speech to text", "The recording becomes text. Hindi is written in Roman letters, so everything after this reads one script.",
+    ("Speech to text", "The recording becomes text. Hindi is written in English letters, the way people type it.",
      "Faster-Whisper medium", False),
-    ("Who said what", "Two voices are told apart, and each word goes to one of them.", "pyannote community-1", False),
+    ("Who said what", "The two voices are separated, so every line has a speaker.", "pyannote community-1", False),
     ("Hide personal details", "Names, phone numbers, IDs and addresses are replaced with tags like &lt;PERSON_1&gt;.",
      "Presidio, spaCy and rules for Indian names", False),
     ("Write the note", "The AI works out who the doctor is and fills in the note. It may only use what was said.", "Gemini Flash-Lite", True),
-    ("Check it by code", "The format is checked, the real names come back, and the medicines are compared with the patient’s allergies.",
+    ("Check it with fixed rules", "The real names are put back, and the medicines are compared with the patient’s allergies.",
      "Rules and Pydantic, no AI", False),
     ("The doctor decides", "Nothing is final before that. Then the prescription and the patient’s instructions are made.",
      "Streamlit, SQLite and fpdf2", False),
@@ -29,10 +29,10 @@ REPORTS = [
 
 # The same numbers as in README.md; tests/test_ui.py compares them.
 RESULTS = [
-    ("450 of 464", "facts in the notes were supported by the conversation, in 20 mock visits"),
-    ("86%", "of the real doctor’s key points were in the note, same visits"),
+    ("450 of 464", "facts in the notes were supported by the conversation, in 20 mock consultations"),
+    ("86%", "of the real doctor’s key points were in the note, same consultations"),
     ("30 of 30", "questions about made-up lab reports were right, 5 of them “not found”"),
-    ("22%", "of the words were heard wrong in English. Hinglish: only three real recordings so far"),
+    ("22%", "of the words were heard wrong in English. In Hindi, only three real recordings were tested so far"),
 ]
 
 CHOICES = [
@@ -57,17 +57,19 @@ def route(steps):
 
 shared.header("How it works", todo="What happens between the recording and the prescription, and how well it works.")
 
-shared.sheet_title("From the visit to the prescription")
+shared.sheet_title("From the conversation to the prescription")
 shared.write_html(route(VISIT))
 if LIGHT_MODE:
-    st.caption("In this demo, steps 1 and 2 were done earlier on a laptop, because the free server is too small for the speech models. The rest runs live.")
+    st.caption("This is the full app. The free server of this demo is too small for the two speech models, so for the samples steps 1 and 2 were "
+               "done earlier on a laptop. "
+               "If you record a consultation here, Gemini listens instead, and then the recording itself goes to Google.")
 shared.write_html('<div class="how-end"></div>')
 
 shared.sheet_title("From a lab report to an answer")
 shared.write_html(route(REPORTS) + '<div class="how-end"></div>')
 
 with shared.card("results"):
-    shared.sheet_title("How well it works", "Tested on public mock visits and made-up reports, not on real patients. The notes came from typed transcripts, and an AI judge scored them.")
+    shared.sheet_title("How well it works", "Tested on public mock consultations and made-up reports, not on real patients. The notes came from typed conversations, and another AI scored them.")
     shared.write_html('<div class="figures">' + "".join(f"<div><b>{n}</b>{what}</div>" for n, what in RESULTS) + "</div>")
 
 with shared.card("choices"):

@@ -30,7 +30,7 @@ views = UI_DIR / "views"
 pages = {  # made new for every run: two visitors with the same page objects get "This page cannot be called directly"
     "home": st.Page(views / "home.py", title="Home", icon=":material/home:", default=True),
     "consultation": st.Page(views / "consultation.py", title="New consultation", icon=":material/mic:"),
-    "review": st.Page(views / "review.py", title=f"To review ({to_review})" if to_review else "To review",
+    "review": st.Page(views / "review.py", title=f"Notes to approve ({to_review})" if to_review else "Notes to approve",
                       icon=":material/fact_check:"),
     "reports": st.Page(views / "reports.py", title="Lab reports", icon=":material/lab_panel:"),
     "patients": st.Page(views / "patients.py", title="Patients", icon=":material/group:"),

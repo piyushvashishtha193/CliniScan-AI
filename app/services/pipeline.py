@@ -8,7 +8,18 @@ import logging
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from app.services import alignment, diarization, llm, notes, redaction, roles, safety, saved, transcription
+from app.services import (
+    alignment,
+    cloud_listening,
+    diarization,
+    llm,
+    notes,
+    redaction,
+    roles,
+    safety,
+    saved,
+    transcription,
+)
 from app.services.romanize import join_names
 
 logger = logging.getLogger(__name__)
@@ -20,7 +31,7 @@ class ConsultationResult:
     utterances: list            # alignment.Utterance with real text, speaker = role
     redacted_utterances: list   # same utterances with identifiers masked; this is what the LLM sees
     redaction: redaction.Redaction
-    role_method: str            # "llm", "heuristic", "single" or "none"
+    role_method: str            # "llm", "heuristic", "single", "none", or "cloud": Gemini listened to the recording itself
     speaker_count: int = 0
     turns: list = field(default_factory=list)  # raw diarization turns (for DER in evaluation)
     warnings: list = field(default_factory=list)
@@ -108,6 +119,16 @@ def run_consultation(audio_path, whisper_model, diarization_pipeline=None, langu
         known_names=[patient_name] if patient_name else [], on_stage=stage,
     )
     return _with_note(result, provider, stage)
+
+
+def run_cloud_recording(wav, analyzer=None, patient_name="", on_stage=None):
+    """run_consultation for the light version: Gemini listens instead of the speech models (services/cloud_listening.py)."""
+    stage = on_stage or (lambda name: None)
+    stage("transcription")
+    heard, utterances = cloud_listening.listen(wav)
+    result = _mask_and_label(heard, utterances, [], [], analyzer, "gemini", False, [patient_name] if patient_name else [], stage)
+    result.role_method, result.speaker_count = "cloud", len({u.speaker for u in utterances})
+    return _with_note(result, "gemini", stage)
 
 
 def _with_note(result, provider, stage):

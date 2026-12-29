@@ -1,5 +1,5 @@
 """
-How many names does the masking miss, and how many ordinary words does it hide by mistake?
+How many names does the masking miss, and how many ordinary words and medicines does it hide by mistake?
 
     python -m eval.masking_eval
 
@@ -155,6 +155,25 @@ ORDINARY_HINDI = """
 एक हफ्ते बाद रिपोर्ट लेकर आइए।
 """.strip().splitlines()
 
+# Medicines that are not in app/services/medicines.py, so only the words around them can tell
+NEW_MEDICINES = """zifi aciloc nicip sumo enzoflam chymoral cefolac althrocin febrex maxtra solvin tixylix novamox moxclav zithrox azax storvas aztor concor
+    nebicard nicardia olmezest cilacar janumet istamet trajenta forxiga glizid reclimet thyrox sompraz nexpro rablet happi ganaton cyclopam buscopan drotin
+    sporlac vizylac cefdinir etodolac piroxicam baclofen tizanidine lisinopril""".split()
+MEDICINE_SENTENCES = ("Mujhe {} se allergy hai.", "{} li thi, do baar.", "{} likh raha hoon, din mein do baar.", "Kya aap {} le rahe hain?", "Toh {} nahi lena.",
+                      "Patient takes {} daily.", "I am allergic to {}.", "{} chal rahi hai abhi.", "Subah {} aur raat ko aaram.", "Maine kal {} khayi thi.", "{} band kar dijiye.",
+                      "{} se ulti ho gayi thi.", "{} din mein do baar khaane ke baad.", "{} continue kijiye.", "Continue {} for five days.", "Stop {} for now.")
+# Surnames that are not in app/services/indian_names.py: only spaCy or a phrase like "mera naam" can find them
+RARE_NAMES = """Xaxa Lalrinpui Thangjam Fernandes D'Souza Kerketta Zothanpuii Oinam Ningthoujam Tirkey Lakra Minz Marak Sangma Konyak Bhutia Lepcha Pegu Doley
+    Basumatary Brahma Hembrom Murmu Soren Tudu Gomes Lobo Pinto Rebello Coelho Joseph Mathew Varghese Kurian Chacko Ouseph Philipose Ittoop Nongrum Lyngdoh""".split()
+NAME_SENTENCES = ("{} ko teen din se bukhar hai.", "{} ne dawai li hai.", "{} ji, dawai li aapne?", "Mera naam {} hai.", "Dr. {} ne Crocin likhi thi.", "Patient {} came with fever.",
+                  "{} 500 mg lete hain.", "{} dawai le rahe hain.", "Meri patni {} ko allergy hai.", "This is {} speaking.")
+
+
+def check_filled(words, sentences, analyzer):
+    """(sentences where the word was hidden, sentences in all)"""
+    hidden = [word not in redaction.Redactor(analyzer).redact(sentence.format(word)) for word in words for sentence in sentences]
+    return sum(hidden), len(hidden)
+
 
 def check_names(lines, analyzer):
     """(names masked, names in all, the ones missed, other words hidden). A name counts as masked only if no part of it is left."""
@@ -192,11 +211,14 @@ def run(analyzer):
 
 
 def main():
-    names, hidden = run(redaction.load_analyzer())
+    analyzer = redaction.load_analyzer()
+    names, hidden = run(analyzer)
     for kind, (ok, total, missed, extra) in names.items():
         print(f"{kind}: {ok} of {total} names masked. Missed: {', '.join(missed) or 'none'}. Also hidden: {', '.join(extra) or 'nothing'}")
     for kind, words in hidden.items():
         print(f"{kind}: {len(words)} ordinary words hidden by mistake. {', '.join(words)}")
+    print("New medicines: hidden by mistake in {} of {} sentences".format(*check_filled([m.capitalize() for m in NEW_MEDICINES], MEDICINE_SENTENCES, analyzer)))
+    print("Rare surnames: hidden in {} of {} sentences".format(*check_filled(RARE_NAMES, NAME_SENTENCES, analyzer)))
 
 
 if __name__ == "__main__":

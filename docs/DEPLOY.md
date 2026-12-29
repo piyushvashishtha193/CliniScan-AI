@@ -5,8 +5,9 @@ pyannote, runs locally or in Docker.
 
 | | Full app | Light version (`LIGHT_MODE=true`) |
 |---|---|---|
-| Recording and audio upload | yes | hidden |
-| Speech to text, separating the voices | live | done earlier on a laptop, saved in `samples/demo_*.json`, one for each demo patient (the page says so) |
+| Recording | yes | up to 90 seconds, 5 per visitor; **the recording goes to Gemini**, and the page says so first |
+| Audio upload | yes | hidden |
+| Speech to text, separating the voices | live | by Gemini for visits recorded there; for the samples done earlier on a laptop, saved in `samples/demo_*.json`, one for each demo patient (the page says so) |
 | Masking names and IDs, Doctor/Patient, note, allergy check, prescription, patient instructions | live | live |
 | Lab report Q&A, with OCR for scans | live | live, up to 5 MB and 5 pages per report |
 | Search model | bge-small with torch | bge-small int8 with onnxruntime |
@@ -67,14 +68,14 @@ These are real memory (RSS). Task Manager can show about 1 GB more as "commit": 
 
 Every push to `main` updates the live app, but **reboot it after a change in `app/`**: open **Manage app** (bottom right), then
 **Reboot app**. Without that the pages are new while the old code in `app/` (masking, notes, demo patients) keeps running.
-To check, write the demo note for Sunita Verma and open **What the AI was sent**: it must show `<PERSON_1>` and `<PHONE_1>`.
+To check, write the demo note for Sunita Verma and open **What was sent to the AI**: it must show `<PERSON_1>` and `<PHONE_1>`.
 
 ## Good to know
 
 - The app **sleeps after 12 hours without visitors**. Open it before showing it to someone and press
   "Yes, get this app back up!" if asked.
 - The server is in the United States, and Streamlit Cloud switches its own usage statistics on. Masking runs on that
-  server, before Gemini. So it is only for made-up patients, and the page says so.
+  server, before Gemini writes the note. A visit recorded there goes to Gemini as it is. So it is only for made-up patients, and the page says so.
 - Every visitor gets a private copy with made-up patients, gone after a refresh.
 - All visitors share your Gemini key and its free quota. Use a separate key for the demo, without billing, so nobody can
   cost you money. You can delete it any time in Google AI Studio.

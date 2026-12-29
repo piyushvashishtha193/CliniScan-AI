@@ -196,3 +196,9 @@ def test_a_medicine_to_avoid_is_not_a_conflict():
         assert _warned(advice=[advice]) == [], advice
     assert _warned("Sulfa drugs (skin rash)", advice=["Keep the skin clean and dry", "Take the medicine after food"]) == []
     assert _warned("Aspirin", advice=["Stop Combiflam and take Dolo 650"]) == []
+
+
+def test_an_allergy_to_metal_is_not_one_to_meftal():
+    assert safety.sounds_like("metal") is None and safety.sounds_like("Meftol") == "meftal"
+    assert safety.conflicts(["Metal (rash)"], [{"name": "Combiflam"}]) == [] and safety.unknown_allergies(["Metal (rash)"]) == []
+    assert _heard("Kisi cheez se allergy hai?", "Haan, metal se.") == {}

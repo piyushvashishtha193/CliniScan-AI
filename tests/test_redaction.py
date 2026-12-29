@@ -1,3 +1,6 @@
+import re
+from types import SimpleNamespace
+
 from app.services.redaction import Redactor
 
 # Regex-only redactor (no Presidio/spaCy needed), which is what CI runs.
@@ -203,3 +206,25 @@ def test_everyday_uses_of_address_words_stay():
 
 def test_an_email_is_masked_whole():
     assert Redactor().redact("mail ramesh.k@gmail.com par bhejo") == "mail <EMAIL_1> par bhejo"
+
+
+class GuessesEveryCapital:
+    """Like spaCy on Hinglish: it takes any capitalised word for a person."""
+
+    def analyze(self, text, language, entities):
+        return [SimpleNamespace(start=m.start(), end=m.end(), score=0.85, entity_type="PERSON") for m in re.finditer(r"\b[A-Z][a-z]+", text)]
+
+
+def test_a_medicine_is_not_hidden_as_a_person():
+    for line in ("Mujhe Brufen se allergy hai", "Crocin li thi, do baar", "Toh Combiflam nahi lena, Dolo 650 likh raha hoon", "Rabeprazole subah", "Metaformin raat ko",
+                 "Mujhe Zifi se allergy hai", "I am allergic to Zifi", "Zifi likh raha hoon", "Zifi 200 mg do baar", "Jhukne pe dard hai", "Sirf kamar mein"):
+        assert Redactor(GuessesEveryCapital()).redact(line) == line
+    assert Redactor(GuessesEveryCapital()).redact("Xaxa ko Brufen se allergy hai") == "<PERSON_1> ko Brufen se allergy hai"
+    assert Redactor(GuessesEveryCapital()).redact("Ramesh le raha hai Dolo") == "<PERSON_1> le raha hai Dolo"  # a known name stays hidden
+    assert Redactor().redact("Allergy Brufen se hai") == "Allergy Brufen se hai"
+
+
+def test_no_medicine_sounds_like_a_known_name_or_city():
+    from app.services.indian_names import is_city, is_name
+    from app.services.medicines import MEDICINES
+    assert not [m for m in MEDICINES if is_name(m) or is_city(m)]

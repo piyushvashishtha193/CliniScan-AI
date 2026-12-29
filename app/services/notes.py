@@ -57,6 +57,19 @@ NoteDraft = create_model("NoteDraft", doctor_orders=(list[str], Field(default=[]
                          **{name: (field.annotation, field) for name, field in SOAPNote.model_fields.items() if name != "disclaimer"})
 
 
+TABLETS = r"(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|goli(?:y\w+)?)"
+NUMBER_OF_TABLETS = re.compile(rf"\W*(?:\d+|half|one|two|ek|do|aadhi)\s*{TABLETS}\W*", re.IGNORECASE)
+
+
+def _without_invented_tablets(note, transcript):
+    """"Dolo 650, din mein do baar" became "1 tablet, twice a day" in some notes. If nobody spoke of tablets, nobody said how many."""
+    if not re.search(rf"\b{TABLETS}\b", transcript, re.IGNORECASE):
+        for m in note.plan.medications:
+            if m.dose and NUMBER_OF_TABLETS.fullmatch(m.dose):
+                m.dose = None
+    return note
+
+
 def generate_soap_note(transcript, provider=None):
     """Return a validated SOAPNote. Raises if the LLM can't produce one."""
     schema = json.dumps(NoteDraft.model_json_schema(), indent=1)
@@ -66,7 +79,8 @@ def generate_soap_note(transcript, provider=None):
     for attempt in range(1, MAX_ATTEMPTS + 1):
         reply = llm.generate(prompt, stage="llm_soap", json_mode=True, schema=NoteDraft, provider=provider)
         try:
-            return SOAPNote.model_validate_json(_strip_fences(reply))  # doctor_orders has done its work and is dropped
+            note = SOAPNote.model_validate_json(_strip_fences(reply))  # doctor_orders has done its work and is dropped
+            return _without_invented_tablets(note, transcript)
         except ValidationError as e:
             last_error = e
             logger.warning("SOAP note failed validation (attempt %d): %s", attempt, e)

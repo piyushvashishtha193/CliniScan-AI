@@ -11,7 +11,7 @@ from app.core.config import DEMO_MODE, MAX_REPORT_MB, MAX_REPORT_PAGES
 from app.db import repository
 from app.services import identity, rag, saved
 
-SAMPLE_REPORTS = {"Digital report": "sample_lab_report.pdf", "Poor scan": "sample_lab_report_scan.pdf",
+SAMPLE_REPORTS = {"Digital report": "sample_lab_report.pdf", "Unclear scan": "sample_lab_report_scan.pdf",
                   "Hindi scan": "sample_lab_report_hindi_scan.pdf"}
 EXAMPLES = ["HbA1c kitna hai?", "Is haemoglobin low?", "Vitamin D kitna hai?"]  # the last one is in none of the samples
 
@@ -167,7 +167,7 @@ with left, shared.card("reports"):
     pages = f" and {MAX_REPORT_PAGES} pages" if MAX_REPORT_PAGES else ""
     shared.sheet_title("Add your own report", f"PDF, scan or photo, up to {MAX_REPORT_MB} MB{pages}.")
     if DEMO_MODE:
-        shared.write_html('<div class="upload-care">Please don\'t upload a real patient\'s report. Cover the name first.</div>')
+        shared.write_html('<div class="upload-care">Don\'t upload anyone else\'s report. If it is your own, cover your name first.</div>')
     with st.form("upload_report", clear_on_submit=True, border=False):
         upload = st.file_uploader("Lab report", type=["pdf", "jpg", "jpeg", "png", "webp"], label_visibility="collapsed",
                                   max_upload_size=MAX_REPORT_MB)
@@ -197,7 +197,7 @@ with left, shared.card("reports"):
                     delete_report(r)
 
 with right, shared.card("ask"):
-    shared.sheet_title("Ask the reports", "Answers come only from this patient's reports." if reports else
+    shared.sheet_title("Ask about the reports", "Answers come only from this patient's reports." if reports else
                        "Start with a sample report, or add your own." if DEMO_MODE else "Add a report first, then ask questions about it.")
     if not reports:
         if DEMO_MODE and st.button("Use the sample report", type="primary", icon=":material/description:"):
@@ -206,7 +206,7 @@ with right, shared.card("ask"):
         st.stop()
     question = st.text_input("Question", placeholder="e.g. Sugar control kaisa hai?", label_visibility="collapsed", key="report_question")
     if DEMO_MODE:
-        st.caption("Or press one of these questions:")
+        st.caption("Or try one of these questions:")
         with st.container(key="examples", horizontal=True):
             for example in EXAMPLES:
                 st.button(example, on_click=ask_example, args=(example,))

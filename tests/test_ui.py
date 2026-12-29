@@ -55,7 +55,7 @@ def test_first_run_guide(visit):
 def test_pages_with_something_open(visit):
     patient, cid = visit
     assert "Allergic to Penicillin" in page_text(open_page("patients", profile_id=patient))
-    assert "Record the visit" in page_text(open_page("consultation", patient_id=patient))
+    assert "Record the consultation" in page_text(open_page("consultation", patient_id=patient))
     assert "Conversation" in page_text(open_page("review", review_id=cid))
 
 
@@ -195,7 +195,7 @@ def test_warning_when_the_patient_gives_another_name(visit):
 def test_where_each_line_was_said(visit, monkeypatch):
     from app.services import sources
 
-    local = open_page("review", review_id=visit[1], privacy_label="Local only")
+    local = open_page("review", review_id=visit[1], privacy_label="Offline")
     assert "needs the cloud model" in " ".join(i.value for i in local.info) and "Find where each line was said" not in {b.label for b in local.button}
 
     monkeypatch.setattr(sources, "find_sources", lambda *a, **k: {"Fever": {"lines": [1], "denied": False}})
@@ -244,7 +244,7 @@ def test_lab_reports_is_in_the_menu_and_asks_for_the_patient_first(visit):
     import sys
 
     text = page_text(open_page("reports"))
-    assert "Lab reports" in text and "Choose the patient whose reports" in text and "Ask the reports" not in text
+    assert "Lab reports" in text and "Choose the patient whose reports" in text and "Ask about the reports" not in text
     assert list(sys.modules["shared"].PAGES)[:5] == ["home", "consultation", "review", "reports", "patients"]
 
 
@@ -284,7 +284,7 @@ def test_an_answer_shows_its_sources_and_what_the_ai_was_sent(visit, answers):
     app = open_page("reports", reports_patient_id=visit[0])
     app.text_input(key="report_question").input("Asha ka Hb?").run()
     assert f"Answer for patient {visit[0]}" in page_text(app) and answers == [(visit[0], "Asha ka Hb?")]
-    assert {"lab.pdf, page 1", "What the AI was sent"} <= {e.label for e in app.status}  # AppTest calls an expander with an icon "status"
+    assert {"lab.pdf, page 1", "What was sent to the AI"} <= {e.label for e in app.status}  # AppTest calls an expander with an icon "status"
     assert "<PERSON_1> ka Hb?" in app.code[0].value and "1 name hidden before sending." in " ".join(c.value for c in app.caption)
 
 
@@ -321,7 +321,7 @@ def test_the_record_and_the_visit_lead_to_the_reports(visit):
     record = open_page("patients", profile_id=visit[0])
     assert "asha.pdf" in page_text(record) and not record.get("file_uploader") and not record.text_input
     press(record, "Open lab reports")
-    assert record.session_state["reports_patient_id"] == visit[0] and "Ask the reports" in page_text(record)
+    assert record.session_state["reports_patient_id"] == visit[0] and "Ask about the reports" in page_text(record)
     app = open_page("review", review_id=visit[1])
     press(app, "Lab reports")
     assert app.session_state["reports_patient_id"] == visit[0] and "asha.pdf" in page_text(app)
@@ -331,7 +331,7 @@ def test_sample_reports_and_example_questions_are_for_the_demo_only(visit, monke
     from app.core import config
 
     report(visit[0], "sample_lab_report.pdf")
-    samples, examples = {"Digital report", "Poor scan", "Hindi scan"}, {"HbA1c kitna hai?", "Is haemoglobin low?", "Vitamin D kitna hai?"}
+    samples, examples = {"Digital report", "Unclear scan", "Hindi scan"}, {"HbA1c kitna hai?", "Is haemoglobin low?", "Vitamin D kitna hai?"}
     assert not (samples | examples) & buttons(open_page("reports", reports_patient_id=visit[0]))
     monkeypatch.setattr(config, "DEMO_MODE", True)
     app = open_page("reports", reports_patient_id=visit[0])
@@ -371,13 +371,13 @@ def test_the_page_says_that_your_own_file_is_welcome(visit, monkeypatch):
 
     full = page_text(open_page("reports", reports_patient_id=visit[0]))
     assert "Add your own report" in full and "PDF, scan or photo, up to 100 MB." in full
-    assert "real patient" not in full and "No report with you?" not in full  # a clinic adds real reports
+    assert "anyone else" not in full and "No report with you?" not in full  # a clinic adds real reports
     monkeypatch.setattr(config, "DEMO_MODE", True)
     monkeypatch.setattr(config, "MAX_REPORT_MB", 5)
     monkeypatch.setattr(config, "MAX_REPORT_PAGES", 5)
     app = open_page("reports", reports_patient_id=visit[0])
     text = page_text(app)
-    parts = ["Add your own report", "PDF, scan or photo, up to 5 MB and 5 pages.", "Please don't upload a real patient's report. Cover the name first.",
+    parts = ["Add your own report", "PDF, scan or photo, up to 5 MB and 5 pages.", "Don't upload anyone else's report. If it is your own, cover your name first.",
              "This file is larger than 5 MB", "**No report with you?** Try one of these:"]
     assert [text.index(p) for p in parts] == sorted(text.index(p) for p in parts)
     assert app.get("file_uploader")[0].proto.max_upload_size_mb == 5
@@ -435,7 +435,7 @@ def test_an_old_visit_only_has_the_prescription_and_the_way_back(approved):
     repository.save_consultation(repository.create_patient("Ravi Rao"), make_result())  # a draft is waiting
     app = open_page("review", review_id=approved[1])
     assert "Back to Asha Verma" in buttons(app) and [d.proto.label for d in app.get("download_button")].count("Prescription PDF") == 2
-    assert "Note approved." not in page_text(app) and not {b for b in buttons(app) if b.startswith(("Next patient", "Review next note"))}
+    assert "Note approved." not in page_text(app) and not {b for b in buttons(app) if b.startswith(("Next patient", "Open the next note"))}
 
 
 def test_a_note_is_not_just_approved_any_more_after_leaving_it(approved):
@@ -460,12 +460,12 @@ def test_back_to_the_patient(approved):
 
 
 def test_review_next_note_opens_the_oldest_draft(approved):
-    assert not any(b.startswith("Review next note") for b in buttons(just_approved(approved)))
+    assert not any(b.startswith("Open the next note") for b in buttons(just_approved(approved)))
     oldest = repository.save_consultation(repository.create_patient("Ravi Rao"), make_result())
-    assert "Review next note: Ravi Rao" in buttons(just_approved(approved))  # no number if it is the only one
+    assert "Open the next note: Ravi Rao" in buttons(just_approved(approved))  # no number if it is the only one
     repository.save_consultation(repository.create_patient("Meera Joshi"), make_result())
     app = just_approved(approved)
-    press(app, "Review next note: Ravi Rao (2)")
+    press(app, "Open the next note: Ravi Rao (2)")
     assert app.session_state["review_id"] == oldest
     assert "Ravi Rao" in page_text(app) and "Note approved." not in page_text(app)
 
@@ -514,17 +514,17 @@ def test_every_page_says_what_to_do(visit, monkeypatch):
 
     assert "One note is waiting: open it to check and approve." in line()
     assert line("consultation").startswith("Choose the patient")
-    assert line("consultation", patient_id=patient).startswith("Ask for consent")
-    assert line("review").startswith("Open a note") and line("review", review_id=cid).startswith("Check the note")
+    assert line("consultation", patient_id=patient).startswith("Ask the patient")
+    assert line("review").startswith("Open a note") and line("review", review_id=cid).startswith("Compare the note")
     assert line("reports").startswith("Choose the patient") and line("reports", reports_patient_id=patient).startswith("Add a lab report")
-    assert line("patients").startswith("Find a patient") and line("patients", profile_id=patient).startswith("Open an earlier visit")
+    assert line("patients").startswith("Find a patient") and line("patients", profile_id=patient).startswith("Open an earlier consultation")
     repository.approve_note(cid, SOAPNote.model_validate(VALID))
     assert line("review").startswith("New notes wait here") and line("review", review_id=cid).startswith("Print the prescription")
     assert "Every note is approved. Start a new consultation." in line()
 
 
 # ---------- What a visitor sees first ----------
-BIG_LINE = "CliniScan listens to a doctor’s visit and writes the note."
+BIG_LINE = "CliniScan listens to the doctor and patient, and writes the doctor’s notes."
 
 
 @pytest.fixture
@@ -542,32 +542,32 @@ def demo(visit, tmp_path, monkeypatch):
 def test_the_demo_first_says_what_it_is(demo):
     app = open_page()
     blocks = [m.value for m in app.main.markdown]
-    assert BIG_LINE in blocks[0] and "Works with English, Hindi and Hinglish." in blocks[0]
+    assert BIG_LINE in blocks[0] and "Hindi, English or a mix of both" in blocks[0]
     text = " ".join(blocks)
-    order = [BIG_LINE, "The note takes about 20 seconds", "What was said", "What the doctor gets", "A sample clinic", "made-up patients", "Good ", "s visits</h2>", "Recent patients"]
+    order = [BIG_LINE, "in about 20 seconds", "<h2>The conversation", "<h2>The doctor’s notes", "A sample clinic", "made-up patients", "Good ", "s patients</h2>", "Recent patients"]
     places = [text.index(part) for part in order]
     assert places == sorted(places)
-    assert text.count("Demo with made-up patients") == 1 and text.count("<h1") == 1
-    assert [b.label for b in app.main.button if b.proto.type == "primary"] == ["Write a note from a Hinglish visit"]
+    assert text.count("This is a demo with made-up patients") == 1 and text.count("<h1") == 1
+    assert [b.label for b in app.main.button if b.proto.type == "primary"] == ["Try a sample consultation"]
 
 
 def test_the_full_app_has_no_introduction(visit):
     app = open_page()
-    assert BIG_LINE not in page_text(app) and "A sample clinic" not in page_text(app) and "What was said" not in page_text(app)
-    assert "See how it works inside" not in buttons(app)
+    assert BIG_LINE not in page_text(app) and "A sample clinic" not in page_text(app) and "<h2>The doctor’s notes" not in page_text(app)
+    assert "See how it works" not in buttons(app)
     assert 'class="page-title">Good ' in page_text(app)
 
 
 def test_the_three_buttons_open_the_right_page(demo):
     app = open_page()
-    press(app, "Write a note from a Hinglish visit")
+    press(app, "Try a sample consultation")
     assert app.session_state["current_page"] == "consultation" and "Ramesh Gupta</h1>" in page_text(app)
     app = open_page()
-    press(app, "Catch an unsafe medicine")
+    press(app, "See an allergy warning")
     assert app.session_state["current_page"] == "review" and "Sunita Verma</h1>" in page_text(app)
     assert "Augmentin 625: patient is allergic to Penicillin" in " ".join(e.value for e in app.error)
     app = open_page(reports_patient_id=1)  # another patient, left open by an earlier look
-    press(app, "Ask a lab report")
+    press(app, "Ask about a lab report")
     assert app.session_state["current_page"] == "reports" and "Ramesh Gupta</h1>" in page_text(app)
 
 
@@ -579,7 +579,7 @@ def test_the_digital_sample_goes_straight_into_rameshs_record(demo, monkeypatch)
     monkeypatch.setattr(rag, "add_pages", lambda patient, pages, filename, embedder:
                         repository.add_report(patient, filename, len(pages), [(1, pages[0].text)]))
     app = open_page()
-    press(app, "Ask a lab report")
+    press(app, "Ask about a lab report")
     app.switch_page("views/reports.py")
     assert "HbA1c kitna hai?" not in buttons(app)
     press(app, "Digital report")
@@ -593,14 +593,14 @@ def test_the_buttons_are_off_when_the_visitor_deleted_their_patients(demo, tmp_p
         repository.delete_patient(p["id"], db_path=copy)
     app.run()
     assert not app.exception
-    assert [b.label for b in app.main.button if b.disabled] == ["Write a note from a Hinglish visit", "Catch an unsafe medicine", "Ask a lab report"]
+    assert [b.label for b in app.main.button if b.disabled] == ["Try a sample consultation", "See an allergy warning", "Ask about a lab report"]
 
 
 def test_how_it_works_opens_from_home_and_says_the_same_numbers_as_the_readme(demo):
     from pathlib import Path
 
     app = open_page()
-    press(app, "See how it works inside")
+    press(app, "See how it works")
     text = page_text(app)
     assert not app.exception and "How it works</h1>" in text and "Why it is built this way" in text
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
@@ -643,7 +643,7 @@ def test_a_draft_opens_as_a_note_and_the_form_only_on_edit(visit):
 
 def test_sunitas_medicine_can_be_changed_after_the_warning(demo):
     app = open_page()
-    press(app, "Catch an unsafe medicine")
+    press(app, "See an allergy warning")
     app.switch_page("views/review.py")
     assert "Patient is allergic</em>" in page_text(app) and "Press Approve note" in app.error[0].value
     press(app, "Approve note")
@@ -678,7 +678,7 @@ def test_the_sample_report_is_the_first_thing_to_press_in_the_demo(demo, monkeyp
     monkeypatch.setattr(rag, "add_pages", lambda patient, pages, filename, embedder:
                         repository.add_report(patient, filename, len(pages), [(1, pages[0].text)]))
     app = open_page()
-    press(app, "Ask a lab report")
+    press(app, "Ask about a lab report")
     app.switch_page("views/reports.py")
     press(app, "Use the sample report")
     assert "HbA1c kitna hai?" in buttons(app) and "Use the sample report" not in buttons(app)

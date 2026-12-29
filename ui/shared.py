@@ -14,7 +14,15 @@ import pandas as pd
 import streamlit as st
 from pydantic import ValidationError
 
-from app.core.config import CLINIC_ADDRESS, CLINIC_NAME, DEMO_MODE, DOCTOR_DEGREE, DOCTOR_NAME, DOCTOR_REG_NO
+from app.core.config import (
+    CLINIC_ADDRESS,
+    CLINIC_NAME,
+    DEMO_MODE,
+    DOCTOR_DEGREE,
+    DOCTOR_NAME,
+    DOCTOR_REG_NO,
+    LIGHT_MODE,
+)
 from app.db import database as db
 from app.db import demo, repository
 from app.schemas.soap import SOAPNote
@@ -22,23 +30,23 @@ from app.services import export, llm, safety, sources
 
 PAGES = {}  # filled by streamlit_app.py so pages can link to each other
 
-LANGUAGES = {"Hinglish": "hi", "English": "en", "Auto": None}
-PRIVACY = {"Cloud, masked": "gemini", "Local only": "ollama"}
+LANGUAGES = {"Hindi": "hi", "English": "en", "Auto": None}  # "Hindi" is also Hindi mixed with English
+PRIVACY = {"Cloud AI": "gemini", "Offline": "ollama"}
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 DEMO_CLIP = SAMPLES / "demo_consultation.wav"
 # The light version starts from these, one for each demo patient: recording, saved transcript, language, what it is
 DEMO_VISITS = {
     "Sunita Verma": (SAMPLES / "demo_hinglish.wav", SAMPLES / "demo_hinglish.json", "hi",
-                     "A made-up 70 second visit of Sunita Verma in Hinglish. Both voices are computer voices."),
+                     "A made-up consultation with Sunita Verma, 70 seconds. The voices are made by a computer."),
     "Ramesh Gupta": (SAMPLES / "demo_ramesh.wav", SAMPLES / "demo_ramesh.json", "hi",
-                     "A made-up 70 second visit of Ramesh Gupta in Hinglish. Both voices are computer voices."),
+                     "A made-up consultation with Ramesh Gupta, 70 seconds. The voices are made by a computer."),
     "Aarav Mehta": (DEMO_CLIP, SAMPLES / "demo_transcript.json", "en",
-                    "A 75 second mock consultation in English, from PriMock57 (CC BY 4.0)."),
+                    "A practice consultation in English, 75 seconds, from PriMock57 (CC BY 4.0)."),
 }
 
 
 def demo_visit(patient):
-    """The demo patients have their own recording. For a new patient the voice should at least fit the sex."""
+    """The demo patients have their own recording. A new patient gets one whose voice at least fits the sex, and the page says whose it is."""
     return DEMO_VISITS.get(patient["name"]) or DEMO_VISITS["Aarav Mehta" if patient["sex"] == "M" else "Sunita Verma"]
 
 
@@ -91,7 +99,7 @@ def load_styles(ui_dir):
 
 
 # ---------- Moving between pages ----------
-# What each page has open. Opening a page from the sidebar starts it fresh: "To review" shows the
+# What each page has open. Opening a page from the sidebar starts it fresh: "Notes to approve" shows the
 # list, and "New consultation" asks for the patient again, so nobody is recorded into the record of
 # the previous patient.
 OPEN_ITEM = {"review": "review_id", "patients": "profile_id", "consultation": "patient_id", "reports": "reports_patient_id"}
@@ -128,8 +136,8 @@ def follow_navigation(page):
 # ---------- Settings kept across pages ----------
 def settings():
     """Language and privacy choices, kept in session state so every page sees the same values."""
-    st.session_state.setdefault("language_label", "Hinglish")
-    st.session_state.setdefault("privacy_label", "Cloud, masked")
+    st.session_state.setdefault("language_label", "Hindi")
+    st.session_state.setdefault("privacy_label", "Cloud AI")
     return {
         "language": LANGUAGES[st.session_state["language_label"]],
         "provider": PRIVACY[st.session_state["privacy_label"]],
@@ -146,10 +154,10 @@ def settings_controls():
     col1, col2 = st.columns(2)
     col1.segmented_control("Spoken language", list(LANGUAGES), default=st.session_state["language_label"],
                            key="w-language_label", on_change=_keep_setting, args=("language_label",),
-                           help="Hinglish gives Roman script with English medical terms. English translates Hindi speech.")
+                           help="Hindi also covers Hindi mixed with English. It is written in English letters. English translates Hindi speech.")
     col2.segmented_control("Privacy", list(PRIVACY), default=st.session_state["privacy_label"],
                            key="w-privacy_label", on_change=_keep_setting, args=("privacy_label",),
-                           help="Cloud sends only masked text to Gemini. Local needs Ollama running on this computer.")
+                           help="Cloud AI: Gemini gets the text with names hidden. Offline: nothing leaves this computer. It needs Ollama and makes more mistakes.")
 
 
 def open_patient(key):
@@ -192,10 +200,11 @@ def chosen_patient(page, patient, todo):
 
 def sidebar():
     with st.sidebar:
-        local = st.session_state.get("privacy_label") == "Local only"
-        mode = "Local only" if local else "Cloud, masked"
+        local = st.session_state.get("privacy_label") == "Offline"
+        mode = "Everything stays here" if local else "Names are hidden from the AI"
         text = ("Nothing leaves this computer." if local
-                else "Names, phone numbers and IDs are masked before any text is sent to the AI.")
+                else "Names, phone numbers and IDs are removed before the text goes to the AI."
+                     + (" Only a recording you make in this demo goes to Google as it is." if LIGHT_MODE else ""))
         st.markdown(
             f'<div class="side-who">{html.escape(DOCTOR_NAME)}<small>{html.escape(DOCTOR_DEGREE or "Clinician")}</small></div>'
             f'<div class="side-privacy"><b>{mode}</b>{text}</div>', unsafe_allow_html=True)
@@ -203,8 +212,8 @@ def sidebar():
 
 def demo_banner():
     if DEMO_MODE:
-        st.markdown('<div class="demo-banner"><b>Demo with made-up patients.</b> This copy is only yours and '
-                    "starts fresh when you refresh the page. Please don't enter real patient details.</div>", unsafe_allow_html=True)
+        st.markdown('<div class="demo-banner"><b>This is a demo with made-up patients.</b> Only you can see '
+                    "what you do here, and a refresh clears it. Please don't enter real patient details.</div>", unsafe_allow_html=True)
 
 
 # ---------- Patient dialogs ----------
@@ -256,7 +265,7 @@ def edit_patient(p):
 
 @st.dialog("Delete patient")
 def delete_patient(p):
-    st.write(f"Delete **{md(p['name'])}** with all their visits and reports? This can't be undone.")
+    st.write(f"Delete **{md(p['name'])}** with all their consultations and reports? This can't be undone.")
     col1, col2 = st.columns(2)
     if col1.button("Delete patient", type="primary", width="stretch"):
         repository.delete_patient(p["id"])
@@ -280,18 +289,18 @@ def masked_summary(counts):
 def sent_to_ai(text, masked, local, what):
     """Closed section with exactly what the LLM got. masked: how many identifiers of each kind were hidden."""
     hidden = masked_summary(masked)
-    with st.expander("What the AI was sent", icon=":material/lock:"):
+    with st.expander("What was sent to the AI", icon=":material/lock:"):
         st.caption("Processed on this computer. Nothing was sent to the cloud." if local else
                    f"{hidden[:1].upper() + hidden[1:]} hidden before sending." if hidden else
                    f"No names, phone numbers or IDs were found in {what}.")
         st.code(text or "", language=None, wrap_lines=True)
 
 
-def saved_text(what="visit"):
+def saved_text(what="consultation"):
     return f"The AI is busy right now, so this is what it wrote for this {what} earlier."
 
 
-def saved_line(what="visit"):
+def saved_line(what="consultation"):
     """Goes with every result that comes from an earlier run (services/saved.py), so it is never taken for a new one."""
     write_html(f'<div class="saved-line">{saved_text(what)}</div>')
 
@@ -371,22 +380,22 @@ def draft_row(c):
             f'<div class="reg draft-row"><div class="when num">{day(c["created_at"])}, {clock_time(c["created_at"])}</div>'
             f'<div class="who">{html.escape(c["patient_name"])}<small>{html.escape(patient_meta(c))}</small></div>'
             f'<div class="what">{html.escape(complaint(c))}</div></div>', unsafe_allow_html=True)
-        b.button("Review", key=f"d-{c['id']}", width="stretch", on_click=go, args=("review", c["id"]))
+        b.button("Open", key=f"d-{c['id']}", width="stretch", on_click=go, args=("review", c["id"]))
 
 
 def patient_row(p):
-    seen = {"": "No visits yet", "Today": "Seen today"}.get(day(p["last_visit"]), f"Seen {day(p['last_visit'])}")
-    count = f"<small>{p['consultations']} visit{'s' if p['consultations'] != 1 else ''}</small>" if p["consultations"] else ""
+    seen = {"": "Not seen yet", "Today": "Seen today"}.get(day(p["last_visit"]), f"Seen {day(p['last_visit'])}")
+    count = f"<small>{p['consultations']} consultation{'s' if p['consultations'] != 1 else ''}</small>" if p["consultations"] else ""
     return (f'<div class="reg patient"><div class="who">{html.escape(p["name"])}<small>{html.escape(patient_meta(p))}</small></div>'
             f'<div>{tags(p)}</div><div class="when seen num">{seen}{count}</div></div>')
 
 
 STEPS = [
     ("transcription", "Write down the conversation", "Hindi, English or both"),
-    ("diarization", "Work out who said what", "Doctor, patient or attendant"),
+    ("diarization", "See who said what", "Doctor, patient or attendant"),
     ("redaction", "Hide personal details", "Names, phone numbers and IDs"),
-    ("soap_note", "Draft the note", "From the masked conversation only"),
-    ("review", "You check and approve", "Nothing is final until you do"),
+    ("soap_note", "Write the note", "From the conversation, with names hidden"),
+    ("review", "You check and approve", "Nothing is final before that"),
 ]
 
 
@@ -427,7 +436,7 @@ def sources_view(utterances, note, found):
                          f'<p>{html.escape(utterances[i]["text"])}</p></div>' for i in lines)
         missing = sources.missing_numbers(text, [utterances[i]["text"] for i in lines])
         hint = ("The conversation says the opposite. Check it." if source["denied"] else
-                f'{", ".join(missing)} {"is" if len(missing) == 1 else "are"} not in these words. Check it.' if missing else "")
+                f'{", ".join(missing)} {"was" if len(missing) == 1 else "were"} not said in this part. Check it.' if missing else "")
         summary = f"{label}<small>{hint}</small>" if hint else label
         groups.setdefault(heading, []).append(f'<details{" class=check" if hint else ""}><summary>{summary}</summary>{quotes}</details>')
     write_html('<dl class="facts said">' + "".join(f"<dt>{heading}</dt><dd>{''.join(rows)}</dd>" for heading, rows in groups.items()) + "</dl>")

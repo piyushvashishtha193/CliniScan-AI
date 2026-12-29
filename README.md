@@ -1,10 +1,10 @@
 # CliniScan AI
 
-**CliniScan listens to a doctor's visit and writes the note.** The doctor checks it, approves it and prints the prescription. It works with English, Hindi and Hinglish.
+**CliniScan listens to the doctor and patient, and writes the doctor's notes.** The doctor checks the notes, approves them and prints the prescription. It works in English, Hindi and Hinglish.
 
 It also writes simple instructions for the patient, answers questions about lab reports, and warns when a prescribed medicine clashes with an allergy.
 
-**[Try the live demo](https://cliniscanai.streamlit.app/)** with made-up patients. It may take a minute to wake up.
+**[Try the live demo](https://cliniscanai.streamlit.app/)** with made-up patients, or be the doctor and record a consultation there. It may take a minute to wake up.
 
 **Demo video:** coming soon <!-- put the video link here -->
 
@@ -14,13 +14,13 @@ It also writes simple instructions for the patient, answers questions about lab 
 
 | Tested | Result |
 |---|---|
-| Facts in the note that the conversation supports | 450 of 464, in 20 mock visits |
-| The real doctor's key points that are in the note | 86%, same visits |
+| Facts in the note that the conversation supports | 450 of 464, in 20 mock consultations |
+| The real doctor's key points that are in the note | 86%, same consultations |
 | Words the speech-to-text got wrong, in English | 22% (15.7% without "um" and "uh") |
 | Facts in the notes from three real Hinglish recordings | 33 of 36 |
 | Questions about made-up lab reports | 30 of 30 right, 5 of them "not found" |
 
-The notes were written from typed transcripts, so speech mistakes don't count there, and an AI judge scored them. The 10 visits used to improve the app are not in these numbers. **Hinglish was tested on three short recordings only.** Everything is explained in [docs/EVALUATION.md](docs/EVALUATION.md).
+The notes were written from typed transcripts, so speech mistakes don't count there, and an AI judge scored them. The 10 consultations used to improve the app are not in these numbers. **Hinglish was tested on three short recordings only.** Everything is explained in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Screenshots
 
@@ -67,7 +67,7 @@ Built with Streamlit, FastAPI, SQLite and FAISS. Decisions and trade-offs: [docs
 - **The allergy check** reads the whole plan, but knows common drug groups and brands only, and can't see a medicine that the note left out.
 - **The wrong-patient warning** works only if the patient says their name.
 - **Scans:** printed English and Hindi, no handwriting. Tested on made-up reports only.
-- **The live demo can't record.** Its server is too small, so its visits were turned into text earlier. The Hinglish ones have computer voices. When the AI is busy, it shows results saved earlier, and says so.
+- **The live demo listens differently.** Its server is too small for the speech models. Its samples were turned into text earlier, and the Hinglish ones have computer voices. If you record a consultation there, the recording itself goes to Gemini. When the AI is busy, the samples show results saved earlier, and the page says so.
 
 All limits with their numbers: [docs/LIMITS.md](docs/LIMITS.md).
 

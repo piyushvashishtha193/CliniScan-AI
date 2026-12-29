@@ -28,8 +28,8 @@ A CUDA GPU is optional; without one everything runs on the CPU. On a GTX 1650, 1
 A mock lab report for trying the Q&A, and poor scans in English and Hindi for the OCR, are in [`samples/`](../samples/). With `samples/demo_consultation.wav` present
 (make it with `python -m eval.demo_clip`), New consultation → Upload a file offers a **Use the demo recording** button.
 
-A light version for a small free server runs with `LIGHT_MODE=true` and `ui/requirements.txt`: the demo visit starts from a transcript made earlier, and everything after
-that runs live in about 600 MB of memory. Steps: [DEPLOY.md](DEPLOY.md).
+A light version for a small free server runs with `LIGHT_MODE=true` and `ui/requirements.txt`: the sample visits start from a transcript made earlier, Gemini listens to
+visits recorded there, and everything after that runs live in about 600 MB of memory. Steps: [DEPLOY.md](DEPLOY.md).
 
 ## API in short
 

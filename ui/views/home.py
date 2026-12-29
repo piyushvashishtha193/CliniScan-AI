@@ -19,7 +19,7 @@ def summary():
     n = stats["to_review"]
     if n:
         return f"{'One note is' if n == 1 else f'{n} notes are'} waiting: open {'it' if n == 1 else 'them'} to check and approve."
-    return f"{'Every note is approved' if today else 'No visits recorded yet today'}. Start a new consultation."
+    return f"{'Every note is approved' if today else 'No consultations yet today'}. Start a new consultation."
 
 
 def sample(name):
@@ -32,15 +32,15 @@ def sample(name):
 EXAMPLE = """
 <div class="example" role="group" aria-label="Example: from the conversation to the note">
   <section class="said">
-    <h2>What was said</h2>
+    <h2>The conversation</h2>
     <p><b>Patient</b>Mera naam <span class="hid">Sunita Verma</span> hai. Mujhe <mark class="when">do hafte se</mark> bahut kamzori lag rahi hai, aur baar baar pyaas lagti hai.</p>
     <p><b>Patient</b>Metformin 500, din mein do baar. Lekin pichhle mahine main <mark class="dose">kai baar lena bhool gayi</mark>.</p>
     <p><b>Doctor</b>Kisi dawai se allergy hai?</p>
     <p><b>Patient</b>Haan, <mark class="danger">penicillin se</mark>. Sharir par rash ho jaate hain.</p>
-    <div class="aside"><span class="hid">Sunita Verma</span> Names and phone numbers are hidden before the AI reads anything.</div>
+    <div class="aside"><span class="hid">Sunita Verma</span> Names and phone numbers are hidden before the AI writes the note.</div>
   </section>
   <section class="written">
-    <h2>What the doctor gets</h2>
+    <h2>The doctor’s notes</h2>
     <dl>
       <dt>Complaint</dt><dd>Weakness and increased thirst, <mark class="when">2 weeks</mark></dd>
       <dt>Already taking</dt><dd>Metformin 500 twice a day, <mark class="dose">missed many times last month</mark></dd>
@@ -48,7 +48,7 @@ EXAMPLE = """
       <dt>Tests</dt><dd>HbA1c and fasting sugar</dd>
       <dt>Follow-up</dt><dd>After 1 week, with the reports</dd>
     </dl>
-    <div class="aside"><span class="tag draft">Draft</span> The doctor checks it and approves it. Then it prints as a prescription.</div>
+    <div class="aside"><span class="tag draft">Draft</span> The doctor checks and approves them, then prints the prescription.</div>
   </section>
 </div>"""
 
@@ -58,24 +58,28 @@ if shared.DEMO_MODE:
     clash = [c["id"] for c in repository.list_consultations(sunita["id"]) if c["soap"] and safety.note_conflicts(c["soap"], sunita)] if sunita else []
     with st.container(key="intro"):
         shared.write_html(
-            '<h1 class="intro-title">CliniScan listens to a doctor’s visit and writes the note.</h1>'
-            '<div class="intro-sub">The doctor checks it, approves it and prints the prescription. Works with English, Hindi and Hinglish.</div>')
+            '<h1 class="intro-title">CliniScan listens to the doctor and patient, and writes the doctor’s notes.</h1>'
+            '<div class="intro-sub">They can speak Hindi, English or a mix of both. The doctor checks the notes, approves them and prints the prescription.</div>')
         with st.container(key="intro-try"):
             for column, label, icon, what, kind, target, off in zip(
                     st.columns(3),
-                    ("Write a note from a Hinglish visit", "Catch an unsafe medicine", "Ask a lab report"),
+                    ("Try a sample consultation", "See an allergy warning", "Ask about a lab report"),
                     ("play_circle", "warning", "lab_panel"),
-                    ("Ramesh comes back about his blood pressure. The note takes about 20 seconds.",
-                     "Sunita is allergic to penicillin, and her draft has Augmentin. See the app stop it.",
-                     "Ask in Hinglish or English. The answer shows the page it comes from."),
+                    ("Ramesh and his doctor talk about his blood pressure. The app writes the note in about 20 seconds.",
+                     "Sunita is allergic to penicillin, but the doctor prescribed Augmentin. The app warns the doctor before approval.",
+                     "Type a question about the report. The answer shows which page it comes from."),
                     ("primary", "secondary", "secondary"),
                     (("consultation", ramesh.get("id")), ("review", min(clash, default=None)), ("reports", ramesh.get("id"))),
                     (not ramesh, not clash, not ramesh), strict=True):
                 with column:
                     st.button(label, type=kind, icon=f":material/{icon}:", on_click=shared.go, args=target, disabled=off, width="stretch")
                     shared.write_html(f'<div class="try-what">{what}</div>')
+        with st.container(key="intro-own", horizontal=True, vertical_alignment="center"):
+            shared.write_html("<div>Or be the doctor:</div>")
+            if st.button("Record a new consultation", icon=":material/mic:"):
+                shared.add_patient(then="consultation")
         shared.write_html(EXAMPLE)
-        st.button("See how it works inside", type="tertiary", icon=":material/account_tree:", on_click=shared.go, args=("how",))
+        st.button("See how it works", type="tertiary", icon=":material/account_tree:", on_click=shared.go, args=("how",))
 
 # ---------- Greeting ----------
 hello, status = f"{greeting}, {DOCTOR_NAME}", f"{now:%A}, {now.day} {now:%B}. {summary()}"
@@ -94,8 +98,8 @@ col2.button("New consultation", type="secondary" if shared.DEMO_MODE else "prima
 # ---------- First run: say what to do ----------
 if not repository.has_consultations():
     demo = " A demo recording is included if you just want to look around." if shared.DEMO_CLIP.exists() else ""
-    record = ("<b>Open the demo visit</b><span>A recording that is already turned into text." if LIGHT_MODE else
-              f"<b>Record the visit</b><span>Talk as usual, or upload a file.{demo}")
+    record = ("<b>Record the consultation</b><span>Up to 90 seconds, or use a sample." if LIGHT_MODE else
+              f"<b>Record the consultation</b><span>Talk as usual, or upload a file.{demo}")
     with shared.card("guide"):
         shared.sheet_title("Your first consultation")
         shared.write_html(
@@ -110,9 +114,9 @@ if not repository.has_consultations():
 # ---------- Today's register ----------
 if today or repository.has_consultations():
     with shared.card("today"):
-        shared.sheet_title("Today's visits")
+        shared.sheet_title("Today's patients")
         if not today:
-            st.caption("No visits yet today. They are listed here in the order patients were seen.")
+            st.caption("No patients seen yet today.")
         else:
             with st.container(key="regbox-today"):
                 a, b = st.columns([8, 1.15], vertical_alignment="center")
@@ -127,7 +131,7 @@ if today or repository.has_consultations():
                             f'<div class="who">{html.escape(c["patient_name"])}<small>{html.escape(shared.patient_meta(c))}</small></div>'
                             f'<div class="what">{html.escape(shared.complaint(c))}</div><div>{shared.status_tag(c)}</div></div>',
                             unsafe_allow_html=True)
-                        b.button("Open" if c["reviewed"] else "Review", key=f"t-{c['id']}", width="stretch",
+                        b.button("Open", key=f"t-{c['id']}", width="stretch",
                                  on_click=shared.go, args=("review", c["id"]))
             facts = []
             if stats["avg_note_seconds"]:

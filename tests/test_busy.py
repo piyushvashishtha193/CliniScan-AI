@@ -25,7 +25,7 @@ from tests.test_rag import FakeEmbedder  # noqa: E402
 from tests.test_sources import NOTE, TALK  # noqa: E402
 from tests.test_ui import demo, open_page, page_text, press, visit  # noqa: E402, F401
 
-VISIT_LINE = "The AI is busy right now, so this is what it wrote for this visit earlier."
+VISIT_LINE = "The AI is busy right now, so this is what it wrote for this consultation earlier."
 REPORT_LINE = "The AI is busy right now, so this is what it wrote for this report earlier."
 QUESTIONS = ["HbA1c kitna hai?", "Is haemoglobin low?", "Vitamin D kitna hai?"]
 RAW = ("RESOURCE_EXHAUSTED", "UNAVAILABLE", "timed out", "Traceback", "Error", '{"', "validation")
@@ -80,13 +80,13 @@ def lines(text):
 
 
 def write_note(patient):
-    """New consultation -> "Write the note from this visit" -> the page of the visit."""
+    """New consultation -> "Write the note" -> the page of the visit."""
     app = open_page()
     app.session_state["patient_id"] = 1 + ["Sunita Verma", "Ramesh Gupta", "Aarav Mehta"].index(patient)
     app.switch_page("views/consultation.py")
     app.session_state["go_to"] = "consultation"
     app.run()
-    press(app, "Write the note from this visit")
+    press(app, "Write the note")
     app.switch_page("views/review.py")
     app.run()
     return app
@@ -218,7 +218,7 @@ def test_sunitas_draft_has_the_steps_after_the_note(busy, light_demo):
 
 def test_sunitas_changed_draft_has_no_saved_steps(busy, light_demo):
     app = open_page()
-    press(app, "Catch an unsafe medicine")
+    press(app, "See an allergy warning")
     app.switch_page("views/review.py")
     note = repository_note(app)
     note["plan"]["medications"][0] |= {"name": "Azithromycin 500", "dose": "500 mg"}
@@ -235,7 +235,7 @@ def test_nothing_is_saved_outside_the_demo(busy, visit):  # noqa: F811
     assert saved.answer("sample_lab_report.pdf", QUESTIONS[0]) is None
     app = open_page("review", review_id=visit[1])
     press(app, "Find where each line was said")
-    assert [w.value for w in app.warning] == [llm.BUSY] and "wrote for this visit earlier" not in everything(app)
+    assert [w.value for w in app.warning] == [llm.BUSY] and "wrote for this consultation earlier" not in everything(app)
 
 
 # ---------- Demo: the sample reports ----------
@@ -250,12 +250,12 @@ def lab(light_demo, monkeypatch):
 
     monkeypatch.setattr(rag, "read_report", read)
     app = open_page()
-    press(app, "Ask a lab report")
+    press(app, "Ask about a lab report")
     app.switch_page("views/reports.py")
     return app
 
 
-@pytest.mark.parametrize("sample, filename", [("Digital report", "sample_lab_report.pdf"), ("Poor scan", "sample_lab_report_scan.pdf"),
+@pytest.mark.parametrize("sample, filename", [("Digital report", "sample_lab_report.pdf"), ("Unclear scan", "sample_lab_report_scan.pdf"),
                                               ("Hindi scan", "sample_lab_report_hindi_scan.pdf")])
 def test_the_example_questions_have_saved_answers(busy, lab, sample, filename):
     press(lab, sample)
@@ -271,8 +271,8 @@ def test_the_visitors_own_question_and_report_get_the_sentence(busy, lab):
     press(lab, "Digital report")
     lab.text_input(key="report_question").input("Platelets kitne hain?").run()
     assert [w.value for w in lab.warning] == [llm.BUSY] and REPORT_LINE not in everything(lab)
-    press(lab, "Poor scan")
-    press(lab, "Poor scan", "Save it here anyway")
+    press(lab, "Unclear scan")
+    press(lab, "Unclear scan", "Save it here anyway")
     press(lab, QUESTIONS[0])  # an example question, but about two reports together
     assert [w.value for w in lab.warning] == [llm.BUSY] and REPORT_LINE not in everything(lab)
 
@@ -289,8 +289,8 @@ def test_a_file_with_the_name_of_a_sample_is_not_a_sample(busy, light_demo):
 def test_a_corrected_scan_is_not_the_sample_any_more(busy, lab, monkeypatch):
     monkeypatch.setattr(rag, "read_report", lambda path, on_wait=None: [rag.Page(1, "HbA1c 7.8 %", scanned=True, image=b"x")])
     lab.session_state["scan-sample_lab_report_scan.pdf-1"] = "HbA1c 5.1 %"  # typed in the dialog
-    press(lab, "Poor scan")
-    press(lab, "Poor scan", "Save report")
+    press(lab, "Unclear scan")
+    press(lab, "Unclear scan", "Save report")
     press(lab, QUESTIONS[0])
     assert [w.value for w in lab.warning] == [llm.BUSY] and REPORT_LINE not in everything(lab)
 

@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 from app.core import config
@@ -62,11 +63,14 @@ def _get_client():
     return _client
 
 
-def _gemini(prompt, json_mode, schema, model):
+def _gemini(prompt, json_mode, schema, model, audio=None, timeout=None):
     # The JSON schema goes in the prompt, not response_schema: Gemini's
     # response_schema rejects fields with default values, which the SOAP schema uses.
-    config = {"response_mime_type": "application/json"} if json_mode else None
-    response = _get_client().models.generate_content(model=model, contents=prompt, config=config)
+    config = {"response_mime_type": "application/json"} if json_mode else {}
+    if timeout:
+        config["http_options"] = {"timeout": int(timeout * 1000)}
+    contents = [{"text": prompt}, {"inline_data": {"data": audio, "mime_type": "audio/wav"}}] if audio else prompt
+    response = _get_client().models.generate_content(model=model, contents=contents, config=config or None)
     if not response.text:
         # Blocked or cut off (e.g. a safety filter): say so instead of failing later on None.
         reason = getattr((response.candidates or [None])[0], "finish_reason", None) or "no text returned"
@@ -85,7 +89,7 @@ def _context_for(prompt):
     """
     needed = len(prompt) / 2.5 + 2000  # English and Hinglish have about 3 characters per token
     if needed > OLLAMA_MAX_CONTEXT:
-        raise AIError("This conversation is too long for the local model. Use Cloud, masked, for it.")
+        raise AIError("This conversation is too long for the local model. Use \"Cloud AI\" for it.")
     return next(size for size in (4096, 8192, 12288, OLLAMA_MAX_CONTEXT) if size >= needed)
 
 
@@ -108,7 +112,7 @@ def _ollama(prompt, json_mode, schema, model):
         response = httpx.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=300)
         response.raise_for_status()
     except httpx.ConnectError as e:
-        raise AIError("Ollama isn't running on this computer. Start it, or choose Cloud, masked.") from e
+        raise AIError("Ollama isn't running on this computer. Start it, or choose \"Cloud AI\".") from e
     return response.json()["message"]["content"]
 
 
@@ -121,13 +125,13 @@ def problem(provider):
     try:
         tags = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=1.5).json()
     except Exception:
-        return "Ollama isn't running, so the note can't be written locally. Start Ollama, or choose Cloud, masked."
+        return "Ollama isn't running, so the note can't be written locally. Start Ollama, or choose \"Cloud AI\"."
     if OLLAMA_MODEL not in {m.get("name") for m in tags.get("models", [])}:
         return f"The local model isn't installed. Run: ollama pull {OLLAMA_MODEL}"
     return None
 
 
-def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):
+def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None, audio=None, timeout=None):
     """
     Send a prompt to the LLM and return the response text.
 
@@ -135,6 +139,8 @@ def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):
     schema: optional Pydantic model the reply should match (enforced by Ollama;
             for Gemini it should also be described in the prompt).
     provider: "gemini" or "ollama"; defaults to LLM_PROVIDER from .env.
+    audio: WAV bytes that go with the prompt, only for Gemini and only from cloud_listening.py. They are not written to the trace.
+    timeout: seconds for this call, if GEMINI_TIMEOUT is too short for it.
 
     Raises AIError, whose text can be shown on the page.
     """
@@ -142,7 +148,8 @@ def generate(prompt, stage="llm", json_mode=False, schema=None, provider=None):
     if provider not in PROVIDERS:
         raise ValueError(f"Unknown LLM provider {provider!r}")
     if provider == "gemini":
-        candidates = [(_gemini, m) for m in dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACK_MODELS])]
+        call = partial(_gemini, audio=audio, timeout=timeout) if audio or timeout else _gemini
+        candidates = [(call, m) for m in dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACK_MODELS])]
     else:
         candidates = [(_ollama, OLLAMA_MODEL)]
 

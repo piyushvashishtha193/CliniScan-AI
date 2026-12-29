@@ -35,7 +35,10 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 
 - Masking is not perfect. On 85 made-up clinic sentences it hadn't seen before, it hid 84 names in normal text and 78 in lower-case text (what Hindi output turns into).
   Of 90 unseen cities and addresses in Hindi, it hid 68 completely. Unusual names and places can slip through; the selected patient's own name is always hidden.
-  Check it with `python -m eval.masking_eval`.
+  Rarer surnames (tribal, north-eastern, Christian) stayed visible in about 1 of 5 made-up sentences. Check it with `python -m eval.masking_eval`.
+- The other way round, spaCy takes medicine names for people or places. Until 29 Dec "Brufen" in "Mujhe Brufen se allergy hai" was hidden from the LLM. Common medicines
+  are now in a list, and for others the words around them decide. A medicine that isn't in the list, in an unusual sentence, can still be hidden from the LLM; it is put
+  back into the note afterwards, and the allergy check reads the conversation as it was said.
 - The local mode is private, but its 3B model is not good enough for real notes: about 1 in 4 facts was wrong (31 of 131, against 3 of 156 with Gemini in the same
   test), including doses nobody had said. In one test it prescribed penicillin to a patient who had just said she was allergic to it. The app marks these notes with
   a warning, and looks for drug allergies in the conversation by rules, without an LLM.
@@ -60,8 +63,11 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 
 ## The live demo
 
-- Its free server is too small for the speech models, so nothing can be recorded there. The demo visits were turned into text on a laptop earlier, and the page says so.
+- Its free server is too small for the speech models. The sample visits were turned into text on a laptop earlier, and the page says so.
   The two Hinglish visits have computer voices: they show the app, but say nothing about its accuracy.
-- All visitors share one free Gemini key. When Gemini is busy or its limit is used up, the three demo visits and the example questions show a real result that was
-  saved earlier, always with the line "The AI is busy right now, so this is what it wrote for this visit earlier." The same goes for the steps after Sunita's
-  ready-made draft. A visitor's own report, question or changed note has no saved result: the page asks to try again in a few minutes.
+- A visit that you record there is written down by Gemini instead, up to 90 seconds. The recording goes to Google with every name that is said in it, and with a free key
+  Google may use it to improve its products. The page says this before the microphone can be used, and the full app never does it. On the three real Hinglish recordings of
+  EVALUATION.md it got all speakers and 36 of 36 facts right, which is too few to say how well it works. The times next to the lines are only roughly right.
+- All visitors share one free Gemini key, so one visitor can record 5 visits. When Gemini is busy or its limit is used up, the three demo visits and the example questions show a real result that was
+  saved earlier, always with the line "The AI is busy right now, so this is what it wrote for this consultation earlier." The same goes for the steps after Sunita's
+  ready-made draft. A visitor's own recording, report, question or changed note has no saved result: the page asks to try again in a few minutes.

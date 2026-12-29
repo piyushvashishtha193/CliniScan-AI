@@ -205,7 +205,10 @@ header[data-testid="stHeader"] { background: transparent; }
 .st-key-approved-buttons, .st-key-check-buttons { gap: 8px 16px; }
 :is(.st-key-approved-buttons, .st-key-check-buttons) > div { flex: 1 1 max-content !important; min-width: max-content !important; } /* one under the other if both don't fit */
 .st-key-approved-links, .st-key-samples { gap: 4px 20px; }
-.st-key-examples, .st-key-recent-names { gap: 8px 10px; }
+.st-key-examples, .st-key-recent-names, .st-key-intro-own { gap: 8px 10px; }
+[data-testid="stAudioInput"] > div { background: var(--main-tint); border-radius: 10px; }
+[data-testid="stAudioInputWaveformTimeCode"] { background: transparent; }
+.read { line-height: 1.5; margin-bottom: 7px; }
 .st-key-card-transcript { position: sticky; top: 16px; }
 
 /* Doctor's approval, like the rubber stamp on an OPD paper */

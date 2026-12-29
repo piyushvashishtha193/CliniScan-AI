@@ -43,6 +43,16 @@ def test_the_doctors_instructions_come_before_the_plan(monkeypatch):
     assert "doctor_orders" not in note.model_dump() and note.disclaimer
 
 
+@pytest.mark.parametrize("said, dose, kept", [
+    ("Dolo 650, din mein do baar", "1 tablet", None), ("Dolo 650, din mein do baar", "one tab", None), ("Dolo ki ek goli, do baar", "1 tablet", "1 tablet"),
+    ("Take one tablet twice a day", "1 tablet", "1 tablet"), ("Dolo 650, din mein do baar", "650 mg", "650 mg")])
+def test_a_number_of_tablets_that_nobody_said_is_left_out(monkeypatch, said, dose, kept):
+    medicine = {"name": "Dolo 650", "dose": dose, "frequency": "twice a day"}
+    reply = json.dumps(VALID | {"plan": VALID["plan"] | {"medications": [medicine]}})
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: reply)
+    assert notes.generate_soap_note(f"Doctor: {said}").plan.medications[0].dose == kept
+
+
 def test_invalid_reply_is_retried_with_the_error(monkeypatch):
     prompts = []
 

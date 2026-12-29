@@ -11,8 +11,8 @@ import re
 from dataclasses import dataclass, field
 
 from app.services.indian_names import EVERYDAY, is_city, is_name, sound
+from app.services.medicines import is_medicine, reads_like_a_medicine
 from app.services.romanize import ENGLISH
-from app.services.safety import GROUPS
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +27,7 @@ NOT_NAMES = {
     "hello", "thank", "thanks", "dhanyavaad", "shukriya",
     "paracetamol", "dolo", "crocin", "azithromycin", "amoxicillin", "pantoprazole",
     "metformin", "amlodipine", "cetirizine", "ibuprofen", "ors",
-    "telmisartan", "atorvastatin", "losartan", "glimepiride", "omeprazole", "rabeprazole", "montelukast", "levocetirizine", "domperidone", "ondansetron",
-    "thyroxine", "hba1c", "creatinine",
-    *(name for names in GROUPS.values() for name in names),  # "Brufen se allergy hai" was hidden as a place
+    "hba1c", "creatinine",
 }
 
 # Symptoms, conditions and body words that spaCy tags as people or places when they
@@ -49,6 +47,10 @@ MEDICAL_TERMS = {
 # (Asha, Kiran, Sham) are left out. Only spaCy's guesses are filtered: "mera naam X hai" and the
 # selected patient's name are masked whatever the word is.
 HINGLISH_WORDS = {
+    # what often opens a sentence about a complaint: "Jhukne pe badh jaata hai", "Sirf kamar mein"
+    "jhukne", "uthne", "baithne", "khansne", "nigalne", "peene", "sirf", "achanak", "seedha", "seedhi", "upar", "gardan", "ungli", "ungliyon", "peeth", "chamdi",
+    "latrine", "pasina", "sunn", "jhunjhuni", "thakan", "thanda", "thandi", "bhaari", "purana", "purani", "geeli", "sikai", "gargle", "kasrat", "parhez", "jaanch",
+    "naashta", "naashte", "nashta", "nashte", "khurak", "marham", "galat", "dijiye", "jaiye", "rakhiye", "karwaiye", "likhwa", "likh", "wahi", "yahi", "sabhi",
     # when
     "raat", "din", "subah", "dopahar", "dopeher", "shaam", "aaj", "kal", "parso", "parson", "abhi", "ab", "pehle", "pahle",
     "baad", "baar", "roz", "rozana", "hafta", "hafte", "mahina", "mahine", "saal", "kabhi", "kabhi-kabhi", "jab", "tab",
@@ -301,7 +303,7 @@ class Redactor:
                     spans.append((r.start, r.end, kind))
                     continue
                 trimmed = _trim_name_span(text, r.start, r.end)
-                if trimmed:
+                if trimmed and not reads_like_a_medicine(text, *trimmed):  # a guess only: listed names and "mera naam X" stay masked
                     spans.append((*trimmed, kind))
         spans = [(start, _end_of_name(text, start, end) if kind == "PERSON" else end, kind) for start, end, kind in spans]
         # "Salem Qureshi" is a person, although Salem is a city
@@ -412,7 +414,7 @@ def _trim_name_span(text, start, end):
     for m in re.finditer(r"\S+", text[start:end]):
         word = m.group().strip(".,?!;:")
         lower = word.lower()
-        if lower in NOT_A_NAME or sound(word) in NOT_A_NAME_SOUNDS or not word[:1].isupper():
+        if lower in NOT_A_NAME or sound(word) in NOT_A_NAME_SOUNDS or is_medicine(word) or not word[:1].isupper():
             break
         words.append((start + m.start(), start + m.start() + len(word)))
     if not words or words[-1][1] - words[0][0] < 3:
@@ -448,7 +450,7 @@ def _listed_names(text):
                 continue
         elif i - first == 1:  # a single listed name: an unknown word next to it is probably the other half ("rohan xaxa ko")
             def unknown(j):
-                return 0 <= j < len(words) and len(words[j].group()) >= 4 and sound(words[j].group()) not in NOT_A_NAME_SOUNDS
+                return 0 <= j < len(words) and len(words[j].group()) >= 4 and sound(words[j].group()) not in NOT_A_NAME_SOUNDS and not is_medicine(words[j].group())
             if following and unknown(i) and re.match(r"(?: (?:ne|ko|ka|ki|ke|ji|se)\b|,|\s*$)", text[words[i].end():], re.IGNORECASE):
                 end = words[i].end()
             elif unknown(first - 1) and text[words[first - 1].end():start] == " " and kind(words[first - 1].group()) is None:
@@ -460,7 +462,7 @@ def _listed_names(text):
 def _places(text):
     """Spans of cities, streets, house numbers and the like, in any case."""
     def everyday(word):
-        return len(word) < 3 or sound(word) in NOT_A_NAME_SOUNDS
+        return len(word) < 3 or sound(word) in NOT_A_NAME_SOUNDS or is_medicine(word)
 
     words = list(re.finditer(r"[A-Za-z]+", text))
     found = [m.span() for p in PLACE_PATTERNS for m in p.finditer(text)]

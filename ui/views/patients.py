@@ -40,7 +40,7 @@ st.button("All patients", icon=":material/arrow_back:", type="tertiary", on_clic
 col1, col2, col3, col4 = st.columns([5, 1.9, 0.9, 1], vertical_alignment="center")
 with col1:
     shared.header(patient["name"], shared.patient_meta(patient), f'<div class="head-tags">{shared.tags(patient)}</div>',
-                  "Open an earlier visit, or start a new consultation.")
+                  "Open an earlier consultation, or start a new one.")
 col2.button("New consultation", type="primary", icon=":material/mic:", width="stretch", on_click=shared.go,
             args=("consultation", patient["id"]))
 if col3.button("Edit", width="stretch"):
@@ -50,7 +50,7 @@ if col4.button("Delete", width="stretch"):
 
 with shared.card("visits"):
     visits = repository.list_consultations(patient["id"])
-    shared.sheet_title("Visits", "" if visits else "None yet. Start a consultation to record the first one.")
+    shared.sheet_title("Consultations", "" if visits else "None yet.")
     with st.container(key="regbox-visits"):
         for c in visits:
             more = ""
@@ -64,7 +64,7 @@ with shared.card("visits"):
                     f'<div class="visit-line"><div class="when num">{shared.day(c["created_at"])}</div><div>'
                     f'<b>{html.escape(shared.complaint(c))}</b> &nbsp;{shared.status_tag(c)}<div class="more">{more}</div></div></div>',
                     unsafe_allow_html=True)
-                b.button("Open" if c["reviewed"] else "Review", key=f"v-{c['id']}", width="stretch", on_click=shared.go,
+                b.button("Open", key=f"v-{c['id']}", width="stretch", on_click=shared.go,
                          args=("review", c["id"]))
 
 with shared.card("reports"):
