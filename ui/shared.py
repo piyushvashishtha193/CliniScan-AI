@@ -86,6 +86,8 @@ def _stylesheet(css_path, font_path, changed):
 def load_styles(ui_dir):
     css, font = ui_dir / "styles.css", ui_dir / "fonts" / "AnekLatin.woff2"
     st.html(_stylesheet(css, font, css.stat().st_mtime))
+    if DEMO_MODE:  # Streamlit's own badges lie over the bottom right corner of the live site, on a phone over half of a button
+        st.html("<style>@media (max-width: 1240px) { :root { --badges: 48px; } }</style>")
 
 
 # ---------- Moving between pages ----------

@@ -6,6 +6,7 @@
   --stamp: #1C6B47; --stamp-tint: #E4F2EA;
   --amber: #84500A; --amber-tint: #FDF1DA;
   --red: #9F2A1C; --red-tint: #FBE9E6;
+  --badges: 0px; /* room under a bar at the bottom of the screen. The demo sets it, see load_styles() */
 }
 
 /* ---------- Page frame ---------- */
@@ -190,12 +191,12 @@ header[data-testid="stHeader"] { background: transparent; }
 /* The approve button stays in view while the long form scrolls. */
 [data-testid="stForm"] { padding: 0; }
 .st-key-card-note [class*="st-key-FormSubmitter-note"] { position: sticky; bottom: 0; z-index: 5; width: 100% !important; background: var(--paper);
-  padding: 12px 0; margin-top: 4px; border-top: 1px solid var(--rule); }
+  padding: 12px 0 calc(12px + var(--badges)); margin-top: 4px; border-top: 1px solid var(--rule); }
 /* So does the bar with the next steps of an approved note, under every tab. */
 .st-key-card-note > [data-testid="stLayoutWrapper"]:has(> .st-key-approved-bar) { position: sticky; bottom: 0; z-index: 5; background: var(--paper);
-  padding: 12px 0; border-top: 1px solid var(--rule); }
-.st-key-card-note [data-testid="stLayoutWrapper"]:has(> .st-key-draft-bar) { position: sticky; bottom: 0; z-index: 5; background: var(--paper);
-  padding: 12px 0; margin-top: 6px; border-top: 1px solid var(--rule); }
+  padding: 12px 0 calc(12px + var(--badges)); border-top: 1px solid var(--rule); }
+.st-key-card-note [data-testid="stLayoutWrapper"]:has(> .st-key-draft-bar), [data-testid="stLayoutWrapper"]:has(> .st-key-scan-bar) {
+  position: sticky; bottom: 0; z-index: 5; background: var(--paper); padding: 12px 0 calc(12px + var(--badges)); margin-top: 6px; border-top: 1px solid var(--rule); }
 .st-key-draft-bar > div:last-child { flex-grow: 2 !important; }
 .med .tag { font-style: normal; margin-left: 8px; }
 .left-empty { margin-top: 18px; font-size: 15px; line-height: 1.5; color: var(--soft); }
@@ -280,6 +281,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid rgba(26, 78, 158, 0.4
 }
 @media (max-width: 1180px) {
   .visit-line { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  /* The note is what the visitor waits for: where both don't fit side by side, it comes before the conversation */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-card-note) { flex-direction: column-reverse; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-card-note) > [data-testid="stColumn"] { width: 100%; flex: none; }
+  .st-key-card-transcript { position: static; }
 }
 
 /* ---------- Narrow screens ---------- */
@@ -290,10 +295,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid rgba(26, 78, 158, 0.4
   .reg.draft-row { grid-template-columns: 96px minmax(0, 1fr); }
   .reg.draft-row .what { grid-column: 2; padding-bottom: 6px; }
   .reg.patient { grid-template-columns: minmax(0, 1fr); row-gap: 6px; padding-bottom: 6px; }
-  .st-key-card-transcript { position: static; }
+  header[data-testid="stHeader"] { background: #F4F6F9; } /* the text scrolls under it */
 }
 @media (max-width: 640px) {
   .st-key-approved-buttons, .st-key-check-buttons, .st-key-approved-links { flex-direction: column; }
+  [data-testid="stLayoutWrapper"]:has(> .st-key-scan-bar) { position: static; } /* here the text to check comes after the picture */
   .block-container { padding: 4.4rem 1rem 3rem; }
   .stMarkdown h1.page-title { font-size: 28px; }
   /* What it is and the first button fit on a phone without scrolling */
@@ -322,10 +328,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid rgba(26, 78, 158, 0.4
   .rx { padding: 18px 16px; }
   .rx-head, .rx-patient { flex-wrap: wrap; }
   .rx-head > div:last-child { text-align: left; }
-  /* The note is what the visitor waits for: on a phone it comes before the conversation, not two screens below it */
-  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-card-note) { flex-direction: column-reverse; }
-  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-card-note) > [data-testid="stColumn"] { width: 100%; flex: none; }
-  /* So do the questions about a lab report, as soon as there is something to press */
+  /* The questions about a lab report come first as soon as there is something to press */
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-card-ask button) { flex-direction: column-reverse; }
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-card-ask button) > [data-testid="stColumn"] { width: 100%; flex: none; }
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-pdf-note):not(:has([data-testid="stHorizontalBlock"])) { flex-wrap: nowrap; }

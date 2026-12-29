@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 MAX_LINES = 5
 # qwen2.5:3b pointed to the wrong sentence for more than half of the lines of a short visit. A wrong proof is worse than none.
 PROVIDERS = ("gemini",)
+# A line like "No fever" or "Patient denies fever"
+NEGATIVE = re.compile(r"(?:the )?(?:patient |he |she )?(?:has |had |reports |reported |confirms )?(?:no|not|never|without|denies|denied|nil)\b", re.IGNORECASE)
 TENS = {"twenty": 20, "bees": 20, "thirty": 30, "tees": 30, "forty": 40, "chalis": 40, "fifty": 50, "pachas": 50, "pachaas": 50, "sixty": 60,
         "seventy": 70, "eighty": 80, "ninety": 90,
         "eleven": 11, "gyarah": 11, "twelve": 12, "barah": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "pandrah": 15, "sixteen": 16,
@@ -27,8 +29,9 @@ _LARGE = re.compile(rf"\b(?:(?P<tens>{'|'.join(TENS)})(?:[\s-]+(?P<ones>one|two|
 PROMPT = """Below are the numbered lines of a doctor's consultation (English, Hindi or Hinglish), and the numbered items of the note about it.
 For each item, give the numbers of the conversation lines that are about it, the clearest first (as few as needed, at most {max_lines}), and a verdict:
 - "said": these lines say the item.
-- "denied": these lines say the opposite. Example: the item is "fever", and the patient answers "no" when asked about fever.
-  The items "No fever" and "Denies fever, cough or vomiting" are "said" by the same lines: they are "denied" only if the patient does have it.
+- "opposite": these lines say the opposite of the item. Example: the item is "fever", and the patient answers "no" when asked about fever.
+  The items "No fever", "No complaints of fever or cough" and "Denies fever" are "said" by the same lines: the patient's "no" is what they say.
+  They are "opposite" only if the patient does have it.
 - "missing": no line says it. Then give no lines.
 
 Rules:
@@ -106,8 +109,13 @@ def find_sources(utterances, note, patient_name="", analyzer=None, provider=None
     for i, (item, masked_item) in enumerate(zip(items, masked_items, strict=True), 1):
         f = found.get(str(i)) or found.get(_plain(masked_item))
         lines = [n - 1 for n in dict.fromkeys(f.lines) if 1 <= n <= len(utterances)][:MAX_LINES] if f and f.verdict != "missing" else []
-        out[item] = {"lines": lines, "denied": bool(lines) and f.verdict == "denied"}
+        out[item] = {"lines": lines, "denied": bool(lines) and _opposite(f.verdict, item)}
     return out
+
+
+def _opposite(verdict, item):
+    """If the model still says "denied" for "No fever", it means that the patient denied the fever. That is what the note says."""
+    return verdict == "opposite" or (verdict == "denied" and not NEGATIVE.match(item))
 
 
 def _plain(item):

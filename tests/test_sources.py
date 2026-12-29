@@ -30,7 +30,7 @@ def test_only_real_line_numbers_are_kept_and_names_are_masked(monkeypatch):
     def fake(prompt, **k):
         prompts.append(prompt)
         return json.dumps({"items": [{"item": 1, "lines": [2, 2]}, {"item": 2, "lines": [2, 99, 0]}, {"item": 6, "lines": [], "verdict": "missing"},
-                                     {"item": 5, "lines": [1, 2], "verdict": "denied"}]})
+                                     {"item": 5, "lines": [1, 2], "verdict": "opposite"}]})
 
     monkeypatch.setattr(llm, "generate", fake)
     found = sources.find_sources(TALK, NOTE, "Sunita Verma")
@@ -65,3 +65,12 @@ def test_numbers_that_were_not_said():
     assert sources.missing_numbers("A 19-year-old, for 15 days", ["I'm nineteen", "pandrah din se"]) == []
     assert sources.missing_numbers("HbA1c, vitamin B12, 200 mg", ["do sau mg, sugar ka test"]) == []
     assert sources.missing_numbers("Amlodipine 5mg", ["amlodipine paach le raha tha"]) == []  # as Whisper writes "paanch"
+
+
+@pytest.mark.parametrize("item, verdict, denied", [
+    ("Fever", "opposite", True), ("Fever", "denied", True), ("Fever", "said", False), ("No fever", "opposite", True),
+    ("No complaints of chest pain, shortness of breath, or dizziness.", "denied", False), ("Patient denies fever.", "denied", False),
+    ("Denies fever", "denied", False), ("Patient has no allergies", "denied", False), ("Nocturia", "denied", True), ("Notes chest pain", "denied", True)])
+def test_a_no_in_the_note_is_not_the_opposite_of_the_patients_no(monkeypatch, item, verdict, denied):
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: json.dumps({"items": [{"item": 1, "lines": [2], "verdict": verdict}]}))
+    assert sources.find_sources(TALK, NOTE | {"chief_complaint": item})[item] == {"lines": [1], "denied": denied}

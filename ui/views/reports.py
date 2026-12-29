@@ -98,8 +98,10 @@ def check_scan(filename, pages, name, sample):
         if page.check:
             col2.warning("Look closely at:  \n" + "  \n".join(shared.md(row) for row in page.check), icon=":material/search:")
         texts.append(col2.text_area("Text that will be saved", page.text, height=460, key=f"scan-{filename}-{page.number}"))
-    col1, col2 = st.columns(2)
-    if col1.button("Save report", type="primary", width="stretch"):
+    with st.container(key="scan-bar", horizontal=True):  # stays in view next to a long page
+        save = st.button("Save report", type="primary", width="stretch")
+        leave = st.button("Don't save", width="stretch")
+    if save:
         try:
             with st.spinner("Saving the report"):
                 checked = [replace(p, text=t) for p, t in zip(pages, texts, strict=True)]
@@ -108,7 +110,7 @@ def check_scan(filename, pages, name, sample):
             not_saved(e)
             return
         st.rerun()
-    if col2.button("Don't save", width="stretch"):
+    if leave:
         st.rerun()
 
 
