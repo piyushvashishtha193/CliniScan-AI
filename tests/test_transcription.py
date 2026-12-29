@@ -5,6 +5,8 @@ without a GPU or downloading Whisper.
 
 from types import SimpleNamespace
 
+import pytest
+
 from app.services import transcription
 
 
@@ -70,6 +72,29 @@ def test_initial_prompt_is_passed_through():
     model = FakeModel([])
     transcription.transcribe(model, "dummy.wav", language="hi", initial_prompt=transcription.MEDICAL_PROMPT)
     assert "paracetamol" in model.calls[0]["initial_prompt"]
+
+
+def test_hinglish_gets_a_piece_of_conversation_as_prompt():
+    """A list of words made Whisper translate real Hinglish into English."""
+    assert transcription.prompt_for("hi") == transcription.HINGLISH_PROMPT and "Doctor saab" in transcription.HINGLISH_PROMPT
+    assert transcription.prompt_for("en") == transcription.prompt_for(None) == transcription.MEDICAL_PROMPT
+
+
+def test_without_a_graphics_card_the_small_model_is_used(monkeypatch):
+    faster_whisper = pytest.importorskip("faster_whisper")
+    asked = []
+
+    def load(size, device, compute_type):
+        asked.append((size, device))
+        if device == "cuda":
+            raise RuntimeError("CUDA is not available")
+        return "model"
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
+    monkeypatch.setattr(faster_whisper, "download_model", lambda size, local_files_only: size)
+    assert transcription.load_model("medium", "cuda") == "model" and asked == [("medium", "cuda"), ("small", "cpu")]
+    asked.clear()
+    assert transcription.load_model("medium", "cpu") == "model" and asked == [("medium", "cpu")]  # chosen on purpose
 
 
 def test_devanagari_output_is_romanized():

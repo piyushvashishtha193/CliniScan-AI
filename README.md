@@ -16,10 +16,11 @@ It also writes simple instructions for the patient, answers questions about lab 
 |---|---|
 | Facts in the note that the conversation supports | 450 of 464, in 20 mock visits |
 | The real doctor's key points that are in the note | 86%, same visits |
-| Words the speech-to-text got wrong, in English | 23% (16.5% without "um" and "uh") |
+| Words the speech-to-text got wrong, in English | 22% (15.7% without "um" and "uh") |
+| Facts in the notes from three real Hinglish recordings | 33 of 36 |
 | Questions about made-up lab reports | 30 of 30 right, 5 of them "not found" |
 
-The notes were written from typed transcripts, so speech mistakes don't count there, and an AI judge scored them. The 10 visits used to improve the app are not in these numbers. **Hinglish is not measured yet.** Everything is explained in [docs/EVALUATION.md](docs/EVALUATION.md).
+The notes were written from typed transcripts, so speech mistakes don't count there, and an AI judge scored them. The 10 visits used to improve the app are not in these numbers. **Hinglish was tested on three short recordings only.** Everything is explained in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Screenshots
 
@@ -60,7 +61,7 @@ Built with Streamlit, FastAPI, SQLite and FAISS. Decisions and trade-offs: [docs
 ## Limits
 
 - **Not for real patients.** Google's terms don't allow its Gemini API in clinical practice, and there are no user accounts.
-- **Hinglish:** the speech model makes mistakes when people talk fast, and can change the meaning of a short reply.
+- **Hinglish:** tested on three short recordings only. The speech model still changes words, and can change the meaning of a short reply.
 - **Masking is not perfect.** It hid 84 of 85 names in normal text, 78 of 85 in lower case, and 68 of 90 Hindi places completely.
 - **The local model is private but weak.** About 1 in 4 facts was wrong, including doses nobody had said.
 - **The allergy check** reads the whole plan, but knows common drug groups and brands only, and can't see a medicine that the note left out.

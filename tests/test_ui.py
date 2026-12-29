@@ -604,7 +604,7 @@ def test_how_it_works_opens_from_home_and_says_the_same_numbers_as_the_readme(de
     text = page_text(app)
     assert not app.exception and "How it works</h1>" in text and "Why it is built this way" in text
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
-    for number in ("450 of 464", "86%", "30 of 30", "23%", "84 of 85"):
+    for number in ("450 of 464", "86%", "30 of 30", "22%", "84 of 85"):
         assert number in text and number in readme, number
 
 
@@ -650,6 +650,17 @@ def test_sunitas_medicine_can_be_changed_after_the_warning(demo):
     assert "Check before approving." in " ".join(e.value for e in app.error)
     press(app, "Go back and change")
     assert app.text_input and "Save and approve" in app.error[0].value  # the form is open, and the hint says what to do in it
+
+
+def test_the_doctor_is_asked_about_an_allergy_the_check_does_not_know(visit):
+    def warnings():
+        return " ".join(w.value for w in open_page("review", review_id=visit[1]).warning)
+
+    assert "Ask the patient about this allergy" not in warnings()  # Penicillin
+    note = SOAPNote.model_validate(repository.get_consultation(visit[1])["soap"])
+    note.subjective.allergies = ["diffen"]
+    repository.update_note(visit[1], note, reviewed=False)
+    assert "Ask the patient about this allergy: diffen." in warnings()
 
 
 def test_a_recent_patient_is_one_click_away(visit):

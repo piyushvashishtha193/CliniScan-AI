@@ -5,6 +5,7 @@ brands, not a full drug-interaction database.
 """
 
 import re
+from functools import lru_cache
 
 # Drug group -> generic and common Indian brand names in it.
 GROUPS = {
@@ -65,7 +66,65 @@ def allergy_list(*sources):
 
 def _group_of(allergy):
     text = allergy.lower()
-    return next((group for word, group in ALLERGY_WORDS.items() if word in text), None)
+    return next((group for word, group in ALLERGY_WORDS.items() if word in text), None) or \
+        next((group for group, names in GROUPS.items() if sounds_like(_allergy_name(allergy)) in names), None)
+
+
+def _sound(word):
+    """One key for the ways a medicine is written after listening: "bruphen" and "brufen", "penisillin" and "penicillin"."""
+    word = word.lower()
+    for a, b in (("ph", "f"), ("ck", "k"), ("ce", "se"), ("ci", "si"), ("cy", "si"), ("c", "k"), ("q", "k"), ("x", "ks"), ("z", "s"), ("y", "i"), ("w", "v"), ("aa", "a"),
+                 ("ee", "i"), ("oo", "u")):
+        word = word.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", word)
+
+
+def _letters_apart(a, b, most):
+    """Changed, missing or extra letters between two words, or most + 1 if there are more."""
+    if abs(len(a) - len(b)) > most:
+        return most + 1
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        row, last = [i], row
+        for j, y in enumerate(b, 1):
+            row.append(min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (x != y)))
+        if min(row) > most:
+            return most + 1
+    return row[-1]
+
+
+@lru_cache(maxsize=500)
+def sounds_like(text):
+    """
+    The medicine of GROUPS that a misheard or misspelled name means: "bufen" -> "brufen", "combi flam" -> "combiflam". None if it is
+    spelled right, or like none of them. Only for the name of a medicine or an allergy: in a sentence "mental" would become Meftal.
+    """
+    words = [w for w in re.findall(r"[a-z]+", text.lower()) if w not in GENERIC]
+    names = {name for group in GROUPS.values() for name in group}
+    if names & set(words):
+        return None
+    best = None
+    for word in [*words, *(a + b for a, b in zip(words, words[1:], strict=False))]:
+        key = _sound(word)
+        if len(key) < 5:
+            continue
+        for name in sorted(names):
+            other = _sound(name)
+            most = 2 if min(len(key), len(other)) >= 9 else 1
+            if len(other) >= 5 and key[0] == other[0] and (apart := _letters_apart(key, other, most)) <= most and (best is None or apart < best[0]):
+                best = (apart, name)
+    return best and best[1]
+
+
+# What people are allergic to besides medicines
+NOT_A_MEDICINE = re.compile(r"\b(?:dust|dhool|pollen|mites?|mou?ld|smoke|dhua?n|perfumes?|latex|rubber|nickel|metal|soap|sabun|pets?|cats?|dogs?|fur|insects?|bees?|wasps?|stings?|mosquito\w*|"
+                            r"foods?|nuts?|peanuts?|cashews?|moongfali|milk|doodh|dairy|lactose|eggs?|anda|fish|machh?li|prawns?|shrimps?|shellfish|sea ?food|soya?|wheat|gluten|gehu|"
+                            r"mushrooms?|brinjal|baingan|tomato\w*|strawberr\w*|hay ?fever|weather|cold|sun|sunlight|grass|plants?|hair dye|dyes?|contrast|iodine)\b", re.IGNORECASE)
+
+
+def unknown_allergies(allergies):
+    """The allergies whose name this check doesn't know, so that it can't warn: misheard ones like "diffen", or medicines outside GROUPS."""
+    return [a for a in allergies if not _group_of(a) and not NOT_A_MEDICINE.search(_allergy_name(a))]
 
 
 def _words(text):
@@ -88,13 +147,15 @@ def conflicts(allergies, medications):
     warnings = []
     for med in medications:
         name = med["name"] if isinstance(med, dict) else str(med)
-        med_words = _words(name)
+        meant = sounds_like(name) if isinstance(med, dict) else None  # a word of the advice has to be spelled right
+        med_words = _words(name) | ({meant} if meant else set())
         for allergy in allergies:
             group = _group_of(allergy)
-            direct = (_words(allergy) & med_words) - GENERIC
+            direct = (_words(allergy) & _words(name)) - GENERIC
             in_group = bool(group) and not med_words.isdisjoint(GROUPS[group])
             if direct or in_group:
-                why = f" ({group} group)" if in_group and not direct else ""
+                sounds = [f"“{heard}” sounds like {known.capitalize()}" for heard, known in ((_allergy_name(allergy), sounds_like(_allergy_name(allergy))), (name, meant)) if known]
+                why = f" ({', '.join([*sounds, f'{group} group'])})" if in_group and not direct else ""
                 warnings.append(f"{name}: patient is allergic to {allergy}{why}")
                 break
     return warnings
@@ -110,6 +171,8 @@ def _drug_words(text):
     for word in re.findall(r"[a-z]{3,}", text.lower()):
         group = next((g for stem, g in ALLERGY_WORDS.items() if word.startswith(stem)), None) or \
             next((g for g, names in GROUPS.items() if word in names), None)
+        if not group and (meant := sounds_like(word)):  # "bufen se allergy hai"
+            word, group = meant, next(g for g, names in GROUPS.items() if meant in names)
         if group:
             found.append((word, group))
     return found

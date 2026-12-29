@@ -50,6 +50,7 @@ class Consultation(BaseModel):
     note_seconds: float | None = None
     patient_summary: str | None = None
     allergy_warnings: list[str] = []
+    unknown_allergies: list[str] = []  # names the allergy check doesn't know, so that it can't warn about them
     other_name: str | None = None    # the patient in the recording gives this name, which isn't the name in the record
     consent_at: str | None = None    # when it was confirmed that the patient agreed to be recorded
     sources: dict[str, NoteSource] | None = None  # for each line of the note, after POST .../sources

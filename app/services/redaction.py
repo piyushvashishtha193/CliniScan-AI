@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from app.services.indian_names import EVERYDAY, is_city, is_name, sound
 from app.services.romanize import ENGLISH
+from app.services.safety import GROUPS
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,9 @@ NOT_NAMES = {
     "hello", "thank", "thanks", "dhanyavaad", "shukriya",
     "paracetamol", "dolo", "crocin", "azithromycin", "amoxicillin", "pantoprazole",
     "metformin", "amlodipine", "cetirizine", "ibuprofen", "ors",
+    "telmisartan", "atorvastatin", "losartan", "glimepiride", "omeprazole", "rabeprazole", "montelukast", "levocetirizine", "domperidone", "ondansetron",
+    "thyroxine", "hba1c", "creatinine",
+    *(name for names in GROUPS.values() for name in names),  # "Brufen se allergy hai" was hidden as a place
 }
 
 # Symptoms, conditions and body words that spaCy tags as people or places when they

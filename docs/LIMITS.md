@@ -11,9 +11,10 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 
 ## Speech
 
-- Hinglish is not measured yet. That needs recordings of real people, and the English numbers don't say how well it works.
-- Whisper `small` still makes mistakes on fast Hinglish, and can occasionally change the meaning of a short reply.
-- In English, 23.0% of the words were wrong, missing or added, and 91.9% of the speech time had the right Doctor/Patient label. One button swaps the labels.
+- Hinglish was tested on three real recordings of about a minute, read from a script: 33 of 36 facts were right in the notes. That is too few to say how well it works.
+- Whisper `medium` still changes words: "jhunjhuni" (tingling) became "burning" in one note. `small`, which is used without a graphics card, heard "defen" for Brufen.
+- In English, 21.8% of the words were wrong, missing or added. With `small`, 91.9% of the speech time had the right Doctor/Patient label. One button swaps the labels.
+- In one of the three Hinglish recordings some of the doctor's questions were given to the patient. The note was right all the same.
 - pyannote took most pairs of male computer voices for one speaker. Two real men in one room have not been tested.
 - Processing runs in the page, so leaving the page mid-way stops it. The API runs its jobs in a single worker thread.
 
@@ -41,6 +42,7 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 
 ## Safety checks
 
+- A misheard medicine is found by its sound ("bufen" is Brufen). A name that sounds like none it knows ("diffen") is shown to the doctor, to ask the patient.
 - The allergy check covers common drug groups and brands only. It reads the whole plan, also a medicine written under "Advice", but not a medicine the note left out. It is a safety net, not an interaction database.
 - In the advice it has to tell "take it" from "don't take it". It was right on 40 made-up sentences in English and Hinglish written before the rules, but other wordings can
   still fool it. In doubt it warns: "Do not take Augmentin on an empty stomach" counts as taking it.

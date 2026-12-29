@@ -9,7 +9,7 @@ REPO = "https://github.com/piyushvashishtha193/cliniscan-ai"
 
 VISIT = [  # (step, what happens, made with, in the cloud?)
     ("Speech to text", "The recording becomes text. Hindi is written in Roman letters, so everything after this reads one script.",
-     "Faster-Whisper small", False),
+     "Faster-Whisper medium", False),
     ("Who said what", "Two voices are told apart, and each word goes to one of them.", "pyannote community-1", False),
     ("Hide personal details", "Names, phone numbers, IDs and addresses are replaced with tags like &lt;PERSON_1&gt;.",
      "Presidio, spaCy and rules for Indian names", False),
@@ -32,14 +32,14 @@ RESULTS = [
     ("450 of 464", "facts in the notes were supported by the conversation, in 20 mock visits"),
     ("86%", "of the real doctor’s key points were in the note, same visits"),
     ("30 of 30", "questions about made-up lab reports were right, 5 of them “not found”"),
-    ("23%", "of the words were heard wrong in English. Hinglish is not measured yet"),
+    ("22%", "of the words were heard wrong in English. Hinglish: only three real recordings so far"),
 ]
 
 CHOICES = [
     ("Why hide names before the AI?", "A cloud model doesn’t need to know who the patient is to write a good note. The hiding isn’t perfect: in a test on normal text it caught 84 of 85 names."),
     ("Why isn’t the allergy check done by AI?", "A small model once prescribed penicillin to a patient who had just said she was allergic to it. A rule doesn’t forget."),
     ("Why does every note start as a draft?", "The AI still makes mistakes. The doctor is responsible, so the doctor has the last word."),
-    ("Why a small speech model?", "It runs on an ordinary laptop with a 4 GB graphics card, so recordings don’t have to leave the clinic. Larger models hear better."),
+    ("Why not a bigger speech model?", "This one runs on an ordinary laptop with a 4 GB graphics card, so recordings don’t have to leave the clinic. A smaller one heard “defen” for Brufen in a real recording."),
 ]
 
 

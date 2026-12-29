@@ -48,7 +48,7 @@ def listen(audio_path, whisper_model, diarization_pipeline=None, language=None, 
     stage("transcription")
     result = transcription.transcribe(
         whisper_model, audio_path, language=language,
-        initial_prompt=transcription.MEDICAL_PROMPT if use_medical_prompt else None,
+        initial_prompt=transcription.prompt_for(language) if use_medical_prompt else None,
     )
     warnings = []
 

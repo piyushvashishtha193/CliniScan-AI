@@ -66,12 +66,12 @@ Raw results: `eval/results/primock_2026-12-28.json`
 <!-- primock:end -->
 
 These are the first 10 consultations of PriMock57, 98 minutes, with Whisper `small` on a GTX 1650 and `gemini-3.1-flash-lite` (a few answers came from its
-backup model). The range is the best and the worst consultation.
+backup model). Since 29 Dec the app uses Whisper `medium`; only the word errors were measured again with it. The range is the best and the worst consultation.
 
 | | Result |
 |---|---|
-| Words wrong, missing or added (WER) | 23.0% (16–27%) |
-| The same without "um" and "uh", and with "ok" = "okay" | 16.5% (13–20%) |
+| Words wrong, missing or added (WER) | 21.8% (17–28%) with `medium`, 23.0% (16–27%) with `small` |
+| The same without "um" and "uh", and with "ok" = "okay" | 15.7% (11–24%) with `medium`, 16.5% (13–20%) with `small` |
 | Time given to the wrong speaker, missed or added (DER) | 19.7% (13–24%) |
 | Speech time with the right Doctor/Patient label | 91.9% (88–97%) |
 | Facts in the note that the conversation supports | 98.4% per note; 2 of 132 facts were wrong |
@@ -99,6 +99,24 @@ clinician): 10 had been said, and 4 are doubtful, like "chest tightness" when th
 
 Not run yet.
 <!-- hinglish:end -->
+
+## Real Hinglish recordings (29 Dec 2026)
+
+Three visits of 45 to 62 seconds with two voices, read from a script and recorded with a phone: fever, back pain with a Brufen allergy, and diabetes. For each
+visit 12 facts from the script were looked up in the note by an AI, not a clinician. The backup model wrote the notes.
+
+| | Before | After |
+|---|---|---|
+| Speech model and prompt | `small`, a list of words | `medium`, a piece of conversation |
+| Written as Hinglish, not translated into English | 1 of 3 | 3 of 3 |
+| Facts right in the note: fever | 11 of 12 | 11 of 12 |
+| Back pain | 5 of 12 | 11 of 12 |
+| Diabetes | 9 of 12 | 11 of 12 |
+| Warning if the doctor writes Combiflam for the patient with the Brufen allergy | no ("diffen") | yes |
+
+Before, "kamar mein dard" (back pain) became "fever", and "laal daane" (rash) became "headache". The prompt was chosen on these three recordings, so new ones may do
+worse. Brufen and Combiflam are in the prompt; without them `medium` still heard Brufen, `small` heard "defen". Still wrong after: the temperature of 102, the rash,
+and "burning" for tingling feet.
 
 <!-- rag:start -->
 ### Lab report Q&A (2026-12-28)

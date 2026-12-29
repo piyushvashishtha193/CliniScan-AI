@@ -84,7 +84,7 @@ with left, shared.card("record"):
         with tab_record:
             audio = st.audio_input("Record", key=f"rec-{intake}", label_visibility="collapsed", disabled=not agreed)
         with tab_upload:
-            uploaded = st.file_uploader("Audio file", type=["wav", "mp3", "m4a", "ogg", "webm"], key=f"up-{intake}",
+            uploaded = st.file_uploader("Audio file", type=["wav", "mp3", "m4a", "mp4", "aac", "ogg", "opus", "webm"], key=f"up-{intake}",
                                         label_visibility="collapsed", disabled=not agreed)
             audio = (uploaded or audio) if agreed else None  # also if the tick is taken away again
             if shared.DEMO_CLIP.exists():

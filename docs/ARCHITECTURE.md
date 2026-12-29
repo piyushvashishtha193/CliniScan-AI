@@ -50,8 +50,9 @@ Lab reports have their own page. It always starts with the choice of the patient
 
 | Area | Choice | Reason | Trade-off |
 |---|---|---|---|
-| Speech-to-text | Faster-Whisper `small`, int8 | Runs on a 4 GB GPU; much faster than reference Whisper | `medium` is more accurate on Hindi but ~4x slower; it writes Devanagari, and after conversion to lower-case Roman the masking misses a few more names (78 of 85 hidden, against 84) |
-| Hinglish | `language="hi"` + a short Roman-Hinglish prompt with English drug/symptom names | Without it, drug names came out as garbled Devanagari | Can still change the meaning of short replies |
+| Speech-to-text | Faster-Whisper `medium`, int8; `small` without a graphics card | Fits on a 4 GB GPU (1 GB more than `small`). In a real recording `small` heard "defen" for Brufen | About a third slower than `small` for the whole visit |
+| Hinglish | `language="hi"` + a piece of a Hinglish conversation with drug names as prompt | With a list of words as prompt Whisper translated two of three real recordings into English, and without one, drug names came out as garbled Devanagari | Can still change the meaning of short replies |
+| Misheard medicines | Compared by sound with the names of the allergy check, only for the name of a medicine or an allergy; an allergy it doesn't know is shown to the doctor | "bufen" and "bruphem" gave no warning for Combiflam | Can't guess "diffen" |
 | Speaker labels | Word-level overlap with pyannote's exclusive turns | Whisper often puts a question and its answer in one segment | Overlapping speech goes to one speaker |
 | Speaker settings | At least 2 speakers; pyannote's window moves 2 s at a time instead of 1 s | Two similar voices were merged into one; speaker labels were most of the waiting time on a CPU | A recording of one person is split in two |
 | Doctor vs patient | LLM reads the dialogue; fallback: most questions asked | Who speaks first isn't reliable | One extra LLM call |

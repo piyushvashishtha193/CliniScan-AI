@@ -153,7 +153,7 @@ def run_hinglish(args):
     if not clips:
         raise SystemExit(f"No .wav files in {args.data}")
     whisper = transcription.load_model()
-    configs = {"no prompt": None, "medical prompt": transcription.MEDICAL_PROMPT}
+    configs = {"no prompt": None, "app prompt": transcription.prompt_for("hi")}
     rows = []
     for clip in clips:
         reference = clip.with_suffix(".txt").read_text(encoding="utf-8")

@@ -13,7 +13,7 @@ Everything goes in `.env` (copy it from `.env.example`).
 - `DOCTOR_NAME`, `DOCTOR_DEGREE`, `DOCTOR_REG_NO` and `CLINIC_NAME` are printed on prescriptions.
 - `API_KEY` before exposing the API: every request then needs an `X-API-Key` header.
 
-A CUDA GPU is optional; without one everything runs on the CPU. On a GTX 1650, 1 minute of audio takes 23 seconds.
+A CUDA GPU is optional; without one everything runs on the CPU. On a GTX 1650, 1 minute of audio takes about 30 seconds (23 with `WHISPER_MODEL_SIZE=small`).
 
 ## Commands
 

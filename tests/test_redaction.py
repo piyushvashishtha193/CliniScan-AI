@@ -102,6 +102,11 @@ def test_everyday_hinglish_words_are_not_names():
     assert r.redact_many(lines) == [*lines[:2], "<PERSON_1>, kab se?"]
 
 
+def test_a_medicine_is_never_hidden():
+    for line in ("Doctor saab, mujhe Brufen se allergy hai.", "Combiflam likh deta hoon", "Telmisartan 40 roz lijiye", "Augmentin mat lijiye"):
+        assert Redactor(FakeAnalyzer("Brufen", "Combiflam", "Telmisartan", "Augmentin")).redact(line) == line
+
+
 def test_an_introduced_name_is_masked_even_if_it_is_a_word():
     assert Redactor().redact("Mera naam Subah hai") == "Mera naam <PERSON_1> hai"
     assert Redactor(known_names=["Subah Khan"]).redact("Subah ko fever hai") == "<PERSON_1> ko fever hai"

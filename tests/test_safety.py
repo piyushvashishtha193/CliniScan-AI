@@ -3,6 +3,7 @@ import time
 import pytest
 
 from app.schemas.soap import SOAPNote
+from app.services import safety
 from app.services.safety import add_heard_allergies, allergy_list, conflicts, heard_allergies, note_conflicts
 
 
@@ -80,6 +81,32 @@ def test_the_prescription_is_not_an_allergy():
     for line in ("Penicillin se allergy hai toh Azithral likh raha hoon.", "Since you're allergic to penicillin, I'll give you azithromycin.",
                  "I'll give you azithromycin because you're allergic to penicillin."):
         assert _heard(line) == {"penicillin": "penicillin"}, line
+
+
+@pytest.mark.parametrize("heard, meant", [
+    ("bufen", "brufen"), ("brufin", "brufen"), ("bruphem", "brufen"), ("pencilin", "penicillin"), ("penisilin (rash)", "penicillin"), ("crosin", "crocin"),
+    ("combi flam", "combiflam"), ("kombiflame", "combiflam"), ("Augmenten 625", "augmentin")])
+def test_a_misheard_medicine_is_found_by_its_sound(heard, meant):
+    assert safety.sounds_like(heard) == meant
+
+
+@pytest.mark.parametrize("name", ["Brufen", "diffen", "Metformin 500", "Telmisartan", "Amlodipine", "Pantoprazole", "Cetirizine", "Montelukast", "Domperidone",
+                                  "Omeprazole", "Fexofenadine", "Doxycycline", "Metronidazole", "Salbutamol", "Prednisolone", "Dust", "ORS", ""])
+def test_other_names_are_not_taken_for_a_medicine(name):
+    assert safety.sounds_like(name) is None
+
+
+def test_a_misheard_allergy_still_warns():
+    combiflam = [{"name": "Combiflam"}]
+    assert safety.conflicts(["bufen"], combiflam) == ["Combiflam: patient is allergic to bufen (“bufen” sounds like Brufen, nsaid group)"]
+    assert safety.conflicts(["Brufen"], [{"name": "kombiflame"}]) == ["kombiflame: patient is allergic to Brufen (“kombiflame” sounds like Combiflam, nsaid group)"]
+    assert safety.heard_allergies([("Patient", "Doctor saab, mujhe bufen se allergy hai.")]) == {"nsaid": "brufen"}
+    note = {"subjective": {"allergies": ["Brufen"]}, "plan": {"medications": [], "advice": ["Think of your mental health"], "investigations": [], "follow_up": None}}
+    assert safety.note_conflicts(note, {"allergies": None}) == []  # not Meftal
+
+
+def test_an_allergy_the_check_does_not_know_is_named():
+    assert safety.unknown_allergies(["diffen", "Penicillin (rash)", "bufen", "Dust", "sea food", "Peanuts", "Cetirizine", "Sulfa drugs"]) == ["diffen", "Cetirizine"]
 
 
 def test_an_allergy_the_llm_left_out_still_warns():

@@ -18,14 +18,25 @@ LANGUAGES = {
     "Hindi / Hinglish": "hi",
 }
 
-# Whisper copies the spelling/script of its prompt, so this pushes Hindi audio
-# towards Roman Hinglish with English drug names. Whisper reads ~224 tokens max.
+# Whisper copies the spelling/script of its prompt. It reads ~224 tokens max.
 MEDICAL_PROMPT = (
     "Doctor aur patient ki OPD consultation. Patient ko fever, headache, sar dard, "
     "loose motion, vomiting, cough, cold, chest pain, BP, sugar, thyroid ki problem hai. "
     "Medicines: paracetamol, Dolo 650, Crocin, azithromycin, amoxicillin, pantoprazole, "
     "ORS, metformin, amlodipine, cetirizine, ibuprofen."
 )
+# For Hindi and Hinglish. With the list of words above Whisper translated two of three real recordings into English:
+# "kamar mein dard" (back pain) became "fever", Brufen became "diffen". A piece of conversation keeps it writing what was said.
+HINGLISH_PROMPT = (
+    "Namaste, kya takleef hai? Doctor saab, do din se pet mein dard hai, thodi khansi aur bukhar bhi hai. "
+    "Koi dawai li? Haan, Crocin li thi. Kisi dawai se allergy hai? Haan, penicillin se. "
+    "Theek hai, Dolo 650 likh raha hoon, din mein do baar, khaane ke baad, paanch din tak. "
+    "Brufen, Combiflam, Augmentin, azithromycin, metformin, amlodipine, telmisartan, pantoprazole, HbA1c, creatinine, CBC, X-ray."
+)
+
+
+def prompt_for(language):
+    return HINGLISH_PROMPT if language == "hi" else MEDICAL_PROMPT
 
 
 @dataclass
@@ -57,6 +68,18 @@ class TranscriptionResult:
         return " ".join(s.text for s in self.segments)
 
 
+def _load_pyarrow_first():
+    """
+    pyannote brings in pandas and pyarrow. On Windows Python crashes in arrow.dll if that happens after Whisper was loaded. Streamlit
+    loads pyarrow at its start, so only the API and the scripts need this.
+    """
+    if sys.platform == "win32":
+        try:
+            import pyarrow  # noqa: F401
+        except ImportError:
+            pass
+
+
 def _add_windows_cuda_paths():
     """
     On Windows, ctranslate2 can't find the cuBLAS/cuDNN DLLs that pip installs
@@ -77,20 +100,24 @@ def _add_windows_cuda_paths():
 
 def load_model(model_size=WHISPER_MODEL_SIZE, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE_TYPE):
     """Load Whisper on the GPU, falling back to CPU if CUDA isn't usable."""
+    _load_pyarrow_first()
     _add_windows_cuda_paths()
     from faster_whisper import WhisperModel, download_model
 
-    with log_latency("whisper_load"):
+    def folder(size):
         try:
-            model_size = download_model(model_size, local_files_only=True)  # the folder on this computer, without asking online
+            return download_model(size, local_files_only=True)  # the folder on this computer, without asking online
         except Exception:
-            pass  # not downloaded yet, or already a folder: WhisperModel handles both
+            return size  # not downloaded yet, or already a folder: WhisperModel handles both
+
+    with log_latency("whisper_load"):
         if device == "cuda":
             try:
-                return WhisperModel(model_size, device="cuda", compute_type=compute_type)
+                return WhisperModel(folder(model_size), device="cuda", compute_type=compute_type)
             except Exception:
                 logger.warning("CUDA load failed, falling back to CPU.", exc_info=True)
-        return WhisperModel(model_size, device="cpu", compute_type="int8")
+                model_size = "small" if model_size == "medium" else model_size  # medium is too slow there
+        return WhisperModel(folder(model_size), device="cpu", compute_type="int8")
 
 
 def transcribe(model, audio_path, language=None, initial_prompt=None, roman=ROMANIZE_HINDI):

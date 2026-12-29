@@ -236,5 +236,5 @@ def test_approving_through_the_api_checks_and_records_allergies(client):
     note["plan"]["medications"] = [{"name": "Augmentin 625"}]
     note["subjective"]["allergies"] = ["Sulfa drugs"]
     out = client.put(f"/consultations/{cid}/note", json=note).json()
-    assert out["allergy_warnings"] == ["Augmentin 625: patient is allergic to Penicillin (penicillin group)"]
+    assert out["allergy_warnings"] == ["Augmentin 625: patient is allergic to Penicillin (penicillin group)"] and out["unknown_allergies"] == []
     assert client.get(f"/patients/{patient['id']}").json()["allergies"] == "Penicillin, Sulfa drugs"

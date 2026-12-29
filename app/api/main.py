@@ -32,7 +32,7 @@ from app.schemas.api import (
 from app.schemas.soap import SOAPNote
 from app.services import export, identity, llm, notes, pipeline, rag, roles, safety, sources
 
-AUDIO_TYPES = {".wav", ".mp3", ".m4a", ".ogg", ".webm"}
+AUDIO_TYPES = {".wav", ".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".opus", ".webm"}  # WhatsApp on a computer saves audio as .mp4
 
 
 @asynccontextmanager
@@ -316,7 +316,9 @@ def _consultation_or_404(consultation_id):
 
 def _with_warnings(consultation):
     patient = repository.get_patient(consultation["patient_id"])
-    consultation["allergy_warnings"] = safety.note_conflicts(consultation["soap"], patient) if consultation["soap"] else []
+    note = consultation["soap"]
+    consultation["allergy_warnings"] = safety.note_conflicts(note, patient) if note else []
+    consultation["unknown_allergies"] = safety.unknown_allergies(safety.allergy_list(patient.get("allergies") or "", note["subjective"]["allergies"])) if note else []
     said = identity.said_by_someone_else(consultation["transcript"], patient["name"])
     consultation["other_name"] = said[0] if said else None
     return consultation

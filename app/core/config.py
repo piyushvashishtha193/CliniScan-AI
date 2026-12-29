@@ -26,8 +26,9 @@ LLM_TRACE_FILE = os.getenv("LLM_TRACE_FILE", "data/logs/llm_trace.jsonl")
 LLM_TRACE_CONTENT = os.getenv("LLM_TRACE_CONTENT", "false").lower() == "true"  # also log prompt/response text
 
 # Speech-to-text
-WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cuda")  # "cuda" or "cpu"
+# small heard "defen" for Brufen in a real Hinglish visit, medium heard Brufen. Without a graphics card medium is too slow.
+WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "medium" if WHISPER_DEVICE == "cuda" else "small")
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8_float16")
 # Whisper sometimes writes Hindi in Devanagari; convert it to Roman Hinglish so the
 # masking rules and the note see one script.

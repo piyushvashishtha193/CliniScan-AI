@@ -249,6 +249,11 @@ if warnings and not st.session_state.get(f"check-{c['id']}"):
             "**Press Approve note to see what the app does.**")
     st.error("**Allergy check.**  \n" + "  \n".join(shared.md(w) for w in warnings) + hint, icon=":material/warning:")
 
+unknown = safety.unknown_allergies(safety.allergy_list(patient["allergies"] or "", c["soap"]["subjective"]["allergies"])) if c["soap"] else []
+if unknown:
+    st.warning(f"**Ask the patient about this allergy: {shared.md(', '.join(unknown))}.** The allergy check doesn't know this name, so it can't warn about it. "
+               "It may have been heard wrong.", icon=":material/help:")
+
 if c["soap"] and c["llm_provider"] == "ollama" and not c["reviewed"]:
     st.warning("**Written by the small local model.** It makes mistakes much more often than the cloud model: it can add symptoms, "
                "diagnoses and medicines that nobody mentioned. Compare every line with the conversation before you approve.",
