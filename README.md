@@ -14,12 +14,12 @@ It also writes simple instructions for the patient, answers questions about lab 
 
 | Tested | Result |
 |---|---|
-| Facts in the note that the conversation supports | 418 of 427, in 20 mock visits |
-| The real doctor's key points that are in the note | 81%, same visits |
+| Facts in the note that the conversation supports | 450 of 464, in 20 mock visits |
+| The real doctor's key points that are in the note | 86%, same visits |
 | Words the speech-to-text got wrong, in English | 23% (16.5% without "um" and "uh") |
 | Questions about made-up lab reports | 30 of 30 right, 5 of them "not found" |
 
-The notes were written from typed transcripts, so speech mistakes don't count there, and an AI judge scored them. On the 10 visits used to improve the app the scores were higher: 98.4% and 96.3%. **Hinglish is not measured yet.** Everything is explained in [docs/EVALUATION.md](docs/EVALUATION.md).
+The notes were written from typed transcripts, so speech mistakes don't count there, and an AI judge scored them. The 10 visits used to improve the app are not in these numbers. **Hinglish is not measured yet.** Everything is explained in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Screenshots
 

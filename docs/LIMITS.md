@@ -19,9 +19,10 @@ Everything CliniScan can't do, or does only partly, with the numbers behind it. 
 
 ## Notes
 
-- Mistakes still happen, which is why a note stays a draft until the doctor approves it. On 20 consultations that were not used to improve the prompt, 9 of 427
-  facts were wrong, and 80.8% of the real doctor's key points were in the note (96.3% on the 10 that were used).
+- Mistakes still happen, which is why a note stays a draft until the doctor approves it. On 20 consultations that were not used to improve the prompt, 14 of 464
+  facts were called wrong, and 86.3% of the real doctor's key points were in the note (17 of 281 and 92.3% on the 10 that were used).
 - The judge that counts them is also Gemini. It was checked against 5 notes that another AI model, not a clinician, had read next to the conversations.
+  It makes mistakes too: of those 14 facts, 10 had been said.
 - When the main Gemini model is busy or its free limit is used up, a backup model writes the note. On three difficult consultations it put prescribed medicines
   under "Advice" or left them out in 10 of 11 notes. The main model wrote 32 notes, 23 of them with a medicine in the plan: in 21 it was under
   "Medicines", in 2 only under "Advice". Both were medicines the patient had at home ("take ibuprofen, up to two tablets").

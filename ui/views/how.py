@@ -29,8 +29,8 @@ REPORTS = [
 
 # The same numbers as in README.md; tests/test_ui.py compares them.
 RESULTS = [
-    ("418 of 427", "facts in the notes were supported by the conversation, in 20 mock visits"),
-    ("81%", "of the real doctor’s key points were in the note, same visits"),
+    ("450 of 464", "facts in the notes were supported by the conversation, in 20 mock visits"),
+    ("86%", "of the real doctor’s key points were in the note, same visits"),
     ("30 of 30", "questions about made-up lab reports were right, 5 of them “not found”"),
     ("23%", "of the words were heard wrong in English. Hinglish is not measured yet"),
 ]

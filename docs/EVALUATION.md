@@ -78,8 +78,21 @@ backup model). The range is the best and the worst consultation.
 | Real doctor's key points that are in the note | 96.3% |
 | Speed | 1 minute of audio takes 23 seconds |
 
-The note prompt was improved on these 10, so the note scores of 20 others (consultations 11-30) are fairer: 418 of 427 facts supported (98.1% per note), and
-80.8% of the real doctor's key points. Missed were for example "nil allergies", "non smoker", "looks well" and a peak flow reading.
+The note prompt was improved on these 10, so the note scores of 20 others (consultations 11-30) are fairer. They were measured again on 29 Dec, after
+the last change to the note prompt:
+
+| Consultations 11-30 | Notes of 28 Dec | Prompt of 29 Dec |
+|---|---|---|
+| Facts that the conversation supports | 452 of 461 (97.9% per note) | **450 of 464** (97.1% per note) |
+| Real doctor's key points that are in the note | 77.6% | **86.3%** |
+
+Missed were for example "nil allergies", "non smoker", "looks well" and "visual aura". On the first 10, the new prompt and the same judge gave 264 of 281
+facts (93.9% per note) and 92.3% of the key points.
+
+Both columns have the same judge, the backup model `gemini-3.5-flash-lite`. The main model listed only 291 facts for the 442 lines of the new notes and called
+none of them wrong, so its score would look better than it is. Both models found all of 10 mistakes that were hidden in the notes for a test. On 28 Dec the old notes
+had got 418 of 427 and 80.8%; which model judged them then is not known. The 14 facts called wrong were read again (by an AI, not a
+clinician): 10 had been said, and 4 are doubtful, like "chest tightness" when the patient answered "it might be, I'm not sure".
 
 <!-- hinglish:start -->
 ### Self-recorded Hinglish clips
@@ -168,10 +181,22 @@ These numbers are from the notes before the rule about missed medicines (below).
 | Lines from other patients: "the conversation says the opposite" | 8 of 60 |
 | Lines from other patients that got a source | 6 of 60: 4 are true for this patient too ("pink urine"), 2 only partly ("weakness" for "a little run-down") |
 
-At first the model gave a symptom as said when the patient had denied it ("Any vomiting?" "No."). Now it has to answer "said" or "denied" for
-each line. On 29 Dec the rule got clearer for lines like "Denies fever or vomiting", which it sometimes called the opposite of the patient's "no":
-on the main model 226 of 227 lines of the 10 notes were right with the old rule and 227 with the new one. In 15 of 22 answers about one made-up
-visit it gave the text of a line instead of its number, which the app took for a busy AI; now it accepts both.
+At first the model gave a symptom as said when the patient had denied it ("Any vomiting?" "No."). Now it has to answer "said" or "opposite" for
+each line. It then sometimes called "Denies fever or vomiting" or "No complaints of chest pain" the opposite of the patient's "no", so the rule was
+made clearer on 29 Dec. With that rule, on the main model:
+
+| | Right |
+|---|---|
+| Lines of the same 10 notes | 227 of 227 (226 with the rule of 28 Dec) |
+| Lines of five new notes of Ramesh's demo visit | 72 of 72 |
+| "No complaints of chest pain, shortness of breath, or dizziness", two more true lines and six real opposites in that visit, 5 times | 45 of 45 |
+| Two made-up visits with true lines and real opposites ("No fever" when there was fever), 3 times each | 66 of 66 |
+
+In the first two rows "right" means that a line got a place and wasn't called the opposite; the places were not read again.
+Of the 60 lines from other patients it now calls 9 the opposite, gives 6 a source, and doesn't find 45.
+
+In 15 of 22 answers about one made-up visit the model gave the text of a line instead of its number, which the app took for a busy AI; now it
+accepts both.
 
 The local model `qwen2.5:3b` pointed to the wrong sentence for 12 of 20 lines of a short visit, so this is off in local mode.
 

@@ -604,7 +604,7 @@ def test_how_it_works_opens_from_home_and_says_the_same_numbers_as_the_readme(de
     text = page_text(app)
     assert not app.exception and "How it works</h1>" in text and "Why it is built this way" in text
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
-    for number in ("418 of 427", "81%", "30 of 30", "23%", "84 of 85"):
+    for number in ("450 of 464", "86%", "30 of 30", "23%", "84 of 85"):
         assert number in text and number in readme, number
 
 
