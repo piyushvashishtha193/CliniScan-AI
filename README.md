@@ -6,8 +6,6 @@ It also writes simple instructions for the patient, answers questions about lab 
 
 **[Try the live demo](https://cliniscanai.streamlit.app/)** with made-up patients, or be the doctor and record a consultation there. It may take a minute to wake up.
 
-**Demo video:** coming soon <!-- put the video link here -->
-
 > Portfolio project, not a medical device. Every note is a draft until a doctor approves it.
 
 ## Key results
